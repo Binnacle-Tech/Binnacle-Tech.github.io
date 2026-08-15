@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Joiner</title>
+
+<!-- ============================================================
+     JOINER · browser front end (build spec §18)
+
+     The same program. core/ and view/ run unchanged under Pyodide —
+     they have no dependencies and import no toolkit — and this page
+     draws the Screen they hand back and posts Actions in return.
+
+     Static files. Build the sources, serve the folder, open it:
+
+         python web/build.py
+         python -m http.server -d web 8000
+
+     A file:// URL will not work: fetching the sources needs http.
+     The Python runtime is loaded from vendor/pyodide/ when it is
+     there, and from the jsDelivr CDN when it is not — so a checkout
+     without the vendored copy still runs, and one with it runs
+     offline.
+     ============================================================ -->
+
+<link href="joiner.css" rel="stylesheet">
+</head>
+
+<body>
+
+<div id="boot">
+  <div class="boot-inner">
+    <div class="boot-mark">Joiner<span>.</span></div>
+    <div class="boot-note" id="boot-note">starting Python…</div>
+    <div class="boot-bar"><span id="boot-fill"></span></div>
+  </div>
+</div>
+
+<main id="app" hidden>
+
+  <nav class="menubar">
+    <span class="brand">Joiner<span class="dot">.</span></span>
+    <div id="menubar" class="menus"></div>
+  </nav>
+
+  <header class="bar">
+    <button id="undo" class="cmd" disabled>Undo</button>
+    <button id="redo" class="cmd" disabled>Redo</button>
+    <span class="bar-gap"></span>
+    <label class="toggle"><input type="checkbox" id="fronts" checked><span>Fronts</span></label>
+    <button class="unit mono" id="unit" title="Click to change the unit">mm</button>
+  </header>
+
+  <div class="grid" id="grid">
+
+    <!-- Drag handles. Named for the variable each one drives, so joiner.js
+         need know nothing about the layout. Each column stacks its own two
+         panes, so the structure tree and the preview split where their own
+         work needs the room rather than where the other column does. -->
+
+    <div class="stack">
+      <section class="pane pane-tree">
+        <div class="pane-head"><span class="idx">01</span> STRUCTURE</div>
+        <ul id="tree" class="tree"></ul>
+      </section>
+
+      <div class="gutter gutter-h" data-drag="row-left" role="separator"
+           aria-orientation="horizontal" title="Drag to resize"></div>
+
+      <section class="pane pane-parts">
+        <div class="pane-head"><span class="idx">03</span> ITEMS</div>
+        <ul id="parts" class="parts"></ul>
+      </section>
+    </div>
+
+    <div class="gutter gutter-v gutter-left" data-drag="col-left" role="separator"
+         aria-orientation="vertical" title="Drag to resize"></div>
+
+    <div class="stack stack-mid">
+      <section class="pane pane-view">
+        <div class="pane-head"><span class="idx">10</span> PREVIEW</div>
+        <canvas id="scene"></canvas>
+      </section>
+
+      <div class="gutter gutter-h" data-drag="row-mid" role="separator"
+           aria-orientation="horizontal" title="Drag to resize"></div>
+
+      <section class="pane pane-cut">
+        <div class="pane-head"><span class="idx">14</span> CUT LIST</div>
+        <div class="table-wrap">
+          <table id="cut">
+            <thead><tr>
+              <th>Part</th><th>Role</th><th>Qty</th><th>Length</th>
+              <th>Width</th><th>Thick</th><th>Material</th><th>Grain</th>
+            </tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <div class="gutter gutter-v gutter-right" data-drag="col-right" role="separator"
+         aria-orientation="vertical" title="Drag to resize"></div>
+
+    <section class="pane pane-props">
+      <div class="pane-head"><span class="idx">00</span> PROPERTIES</div>
+      <div id="fields" class="fields"></div>
+      <div class="pane-sub">SELECTED</div>
+      <div id="detail" class="detail mono">—</div>
+      <div id="inspector" class="fields"></div>
+      <div id="status" class="status"></div>
+      <div class="pane-sub">HISTORY</div>
+      <ul id="history" class="history"></ul>
+    </section>
+
+  </div>
+</main>
+
+<div id="menu" class="menu" hidden></div>
+
+<script src="joiner.js"></script>
+</body>
+</html>

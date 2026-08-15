@@ -1,0 +1,1028 @@
+/* Joiner · browser front end (build spec §18).
+ *
+ * The whole of this file is drawing and events. It decides nothing: it asks
+ * the Python session for a Screen, draws it, and posts an Action back. What a
+ * menu says, what a click selects and how a figure reads all come from
+ * joiner.view, which is the same code the desktop app runs.
+ *
+ * The one thing it does own is the projection — how a box in cabinet
+ * coordinates becomes pixels — because that is genuinely a property of the
+ * medium. It is the same cabinet oblique the Qt preview paints.
+ */
+'use strict';
+
+const $ = (id) => document.getElementById(id);
+
+let session = null;      // the Python Session, over the wire
+let screen = null;       // the frame being drawn
+let hits = [];           // [box, corners] in painting order, for picking
+let view = { scale: 1, offX: 0, offY: 0 };   // the last transform, for unprojecting
+let dragging = null;     // the division being dragged in the preview
+let lastPointer = [0, 0];
+
+/* ---- boot ---------------------------------------------------------------- */
+
+const CDN = 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/';
+
+/* Local copy first, CDN second. A vendored runtime makes the build genuinely
+   static — no network at all, which is also the cleanest answer to the AGPL
+   network clause — while the fallback keeps a bare checkout working. */
+async function loadRuntime(step) {
+  for (const base of ['vendor/pyodide/', CDN]) {
+    try {
+      await addScript(base + 'pyodide.js');
+      step(base === CDN ? 'starting python (cdn)…' : 'starting python…', 18);
+      return await loadPyodide({ indexURL: base });
+    } catch (error) {
+      console.warn('pyodide not at ' + base, error);
+    }
+  }
+  throw new Error('no Python runtime — run web/build.py and check vendor/pyodide/');
+}
+
+function addScript(src) {
+  return new Promise((resolve, reject) => {
+    const tag = document.createElement('script');
+    tag.src = src;
+    tag.onload = resolve;
+    tag.onerror = () => reject(new Error('cannot load ' + src));
+    document.head.append(tag);
+  });
+}
+
+async function boot() {
+  const note = $('boot-note'), fill = $('boot-fill');
+  const step = (text, pct) => { note.textContent = text; fill.style.width = pct + '%'; };
+
+  step('starting python…', 8);
+  const pyodide = await loadRuntime(step);
+
+  step('loading joiner…', 55);
+  // Cache-busted: a rebuilt zip beside an unchanged page is exactly what a
+  // reload gives you, and a browser will happily keep yesterday's Python.
+  const zip = await (await fetch('joiner-src.zip?v=' + Date.now(), { cache: 'no-store' }))
+    .arrayBuffer();
+  await pyodide.unpackArchive(zip, 'zip', { extractDir: '/joiner-src' });
+  pyodide.runPython(`import sys; sys.path.insert(0, "/joiner-src")`);
+
+  step('deriving…', 82);
+  // what a page can do: files come and go as downloads and uploads, and DXF
+  // wants a folder, so it is not claimed here
+  session = pyodide.runPython(`
+from joiner.view.wire import Session
+_session = Session(capabilities=("open", "save", "export-cut-list"))
+_session
+`);
+
+  step('ready', 100);
+  $('boot').hidden = true;
+  $('app').hidden = false;
+  wire();
+  draw(toJs(session.screen()));
+}
+
+/* Pyodide hands back a proxy; a plain object is easier to draw from and does
+   not have to be freed. */
+function toJs(value) {
+  return value.toJs ? value.toJs({ dict_converter: Object.fromEntries }) : value;
+}
+
+/* Actions this page answers itself. The document knows nothing about files —
+ * on purpose, since the desktop's answer is a dialog and ours is a download. */
+const FILE_ACTIONS = {
+  save: () => {
+    download('cabinet.joiner', session.project_json(), 'application/json');
+    return 'Downloaded cabinet.joiner';
+  },
+  export_cut_list: () => {
+    download('cut-list.csv', cutListCsv(), 'text/csv');
+    return 'Downloaded cut-list.csv';
+  },
+  open: () => { pickFile(); return ''; },
+};
+
+function send(action) {
+  const local = FILE_ACTIONS[action.name];
+  if (local) {
+    const said = local();
+    if (said) draw(toJs(session.say(said)));
+    return;
+  }
+  draw(toJs(session.dispatch(pyodideAction(action))));
+}
+
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function cutListCsv() {
+  const head = ['Part', 'Role', 'Qty', 'Length', 'Width', 'Thick', 'Material', 'Grain'];
+  const cell = (v) => (/[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v);
+  return [head, ...screen.cut_list.map((r) => [r.label, r.role, r.qty, r.length,
+    r.width, r.thickness, r.material, r.grain])].map((r) => r.map(cell).join(',')).join('\n');
+}
+
+function pickFile() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.joiner,.json,application/json';
+  input.addEventListener('change', async () => {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    draw(toJs(session.open_json(await file.text())));
+  });
+  input.click();
+}
+
+function pyodideAction(action) {
+  // Pyodide converts a plain object to a dict when it crosses.
+  return JSON.stringify(action);
+}
+
+/* ---- drawing one frame --------------------------------------------------- */
+
+function draw(next) {
+  try {
+    drawFrame(next);
+  } catch (error) {
+    // One broken pane must not take the window with it. Say so where the user
+    // is already looking, and keep going.
+    console.error(error);
+    const status = $('status');
+    if (status) {
+      status.hidden = false;
+      status.dataset.tone = 'bad';
+      status.textContent = '■ the page could not draw that frame: ' + error.message
+        + ' — try a hard reload (Ctrl+Shift+R)';
+    }
+  }
+}
+
+function drawFrame(next) {
+  screen = next;
+  window.__frame = next;   // for web/check.py to look at
+  $('unit').textContent = screen.unit;
+  drawMenubar(screen.menus || []);
+  $('fronts').checked = screen.show_fronts;
+  drawFields(screen.fields);
+  drawTree(screen.tree);
+  drawParts(screen.parts);
+  drawCut(screen.cut_list);
+  drawDetail(screen.detail);
+  drawStatus(screen.status);
+  drawCommand($('undo'), screen.undo);
+  drawCommand($('redo'), screen.redo);
+  drawHistory(screen.history || []);
+  resizeScene();
+}
+
+/* The menu bar. Same descriptions as the right-click menus, drawn along the
+ * top instead of at the cursor — so the two can never offer different things.
+ * Rebuilt only when the shape changes, which keeps an open menu open. */
+function drawMenubar(menus) {
+  const host = $('menubar');
+  if (!host) return;
+  const shape = menus.map((m) => m.label + ':' + m.items.map((i) => i.label).join('|')).join(';');
+  if (host.dataset.shape === shape) { syncMenubar(menus); return; }
+  host.innerHTML = '';
+  for (const described of menus) {
+    const top = el('div', 'top', described.label);
+    top.dataset.menu = described.label;
+    const drop = el('div', 'drop');
+    drop.hidden = true;
+    build(drop, described.items);
+    top.append(drop);
+    top.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const open = top.dataset.open === '1';
+      closeMenubar();
+      if (!open) { top.dataset.open = '1'; drop.hidden = false; }
+    });
+    top.addEventListener('mouseenter', () => {
+      if (host.querySelector('.top[data-open="1"]')) {
+        closeMenubar();
+        top.dataset.open = '1';
+        drop.hidden = false;
+      }
+    });
+    host.append(top);
+  }
+  host.dataset.shape = shape;
+}
+
+function syncMenubar(menus) {
+  const host = $('menubar');
+  for (const described of menus) {
+    const drop = host.querySelector(`.top[data-menu="${described.label}"] .drop`);
+    if (!drop) continue;
+    const rows = drop.querySelectorAll('.row');
+    let i = 0;
+    for (const item of described.items) {
+      if (item.kind === 'separator') continue;
+      const row = rows[i++];
+      if (!row) break;
+      row.className = 'row ' + (item.enabled && item.action ? 'item' : 'disabled');
+      const tick = row.querySelector('.tick');
+      if (tick) tick.textContent = item.checked ? '✓' : ' ';
+      for (const child of item.items || []) {
+        const sub = rows[i++];
+        if (!sub) break;
+        const mark = sub.querySelector('.tick');
+        if (mark) mark.textContent = child.checked ? '✓' : ' ';
+      }
+    }
+  }
+}
+
+function closeMenubar() {
+  for (const top of document.querySelectorAll('#menubar .top')) {
+    top.dataset.open = '0';
+    const drop = top.querySelector('.drop');
+    if (drop) drop.hidden = true;
+  }
+}
+
+function drawCommand(button, command) {
+  button.textContent = command.label;
+  button.disabled = !command.enabled;
+  button.onclick = () => send(command.action);
+}
+
+/* Fields are built ONCE and updated in place.
+ *
+ * Rebuilding them per frame threw the edit away: type into Width, click
+ * anything that dispatches — the canvas, a tree row — and the redraw replaced
+ * the input element before its change event could fire. The typed value went
+ * with the old node, and the field looked like it simply refused to be
+ * adjusted. The same rule the desktop already followed: never write over a
+ * control the user is currently in. */
+function drawFields(fields) {
+  const host = $('fields');
+  // Rebuilt only when the *set* of fields changes — the tape fraction appears
+  // and disappears with the unit — never merely because a value did.
+  const shape = fields.map((f) => f.name + ':' + f.kind).join(',');
+  if (host.dataset.shape !== shape) { buildFields(host, fields); host.dataset.shape = shape; }
+
+  for (const field of fields) {
+    const node = host.querySelector(`[data-name="${field.name}"]`);
+    if (!node) continue;
+    if (field.kind === 'length') {
+      if (document.activeElement !== node) node.value = field.value;
+      node.dataset.invalid = field.invalid ? '1' : '0';
+    } else if (field.kind === 'toggle') {
+      node.checked = field.value === 'True';
+    } else if (field.kind === 'choice') {
+      node.value = field.value;
+    }
+  }
+}
+
+function buildFields(host, fields) {
+  host.innerHTML = '';
+  const lengths = fields.filter((f) => f.kind === 'length');
+  const commit = () => {
+    const value = {};
+    for (const f of lengths) {
+      value[f.name] = host.querySelector(`input[data-name="${f.name}"]`).value;
+    }
+    send({ name: 'resize', value });
+  };
+
+  for (const field of lengths) {
+    const row = el('div', 'field');
+    row.append(el('label', '', field.label));
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.value = field.value;
+    input.dataset.name = field.name;
+    input.dataset.invalid = field.invalid ? '1' : '0';
+    // change covers Enter and blur; keydown gives Enter its own commit so the
+    // value lands without waiting to lose focus
+    input.addEventListener('change', commit);
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') { event.preventDefault(); input.blur(); commit(); }
+    });
+    row.append(input);
+    host.append(row);
+  }
+
+  for (const field of fields) {
+    if (field.kind === 'toggle') {
+      const row = el('div', 'field toggle-row');
+      const label = el('label');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.dataset.name = field.name;
+      box.checked = field.value === 'True';
+      box.addEventListener('change', () =>
+        send({ name: field.action.name, value: box.checked }));
+      label.append(box, document.createTextNode(field.label));
+      row.append(label);
+      host.append(row);
+    }
+    if (field.kind === 'choice') {
+      const row = el('div', 'field');
+      row.append(el('label', '', field.label));
+      const select = document.createElement('select');
+      select.dataset.name = field.name;
+      for (const choice of field.choices) {
+        const option = document.createElement('option');
+        option.value = option.textContent = choice;
+        option.selected = choice === field.value;
+        select.append(option);
+      }
+      select.addEventListener('change', () =>
+        send({ name: field.action.name, value: select.value }));
+      row.append(select);
+      host.append(row);
+    }
+  }
+}
+
+function drawTree(rows) {
+  const host = $('tree');
+  host.innerHTML = '';
+  rows.forEach((row) => {
+    const li = el('li', 'kind-' + row.kind);
+    li.dataset.kind = row.kind;
+    li.style.paddingLeft = (12 + row.depth * 14) + 'px';
+    li.dataset.selected = row.selected ? '1' : '0';
+    li.dataset.also = row.also ? '1' : '0';
+    li.dataset.tone = row.tone;
+    li.tabIndex = 0;
+    // The fold arrow — and a blank of the same width where there is nothing
+    // to fold, so a column of labels does not shift by a character as zones
+    // gain and lose children.
+    const twist = el('span', 'twist', row.collapsible ? (row.collapsed ? '▶' : '▼') : '');
+    if (row.collapsible) {
+      li.dataset.collapsed = row.collapsed ? '1' : '0';
+      twist.title = row.collapsed ? 'Show what is inside' : 'Fold away';
+      twist.onclick = (event) => {
+        event.stopPropagation();            // folding is not selecting
+        send({ name: 'toggle_collapse', zone: row.zone });
+      };
+    }
+    const name = el('span', 'name', row.label);
+    if (row.kind === 'zone') name.title = 'Double-click to rename';
+    li.append(twist, name);
+    if (row.kind === 'zone' && row.detail) li.append(el('span', 'front', row.detail));
+    else if (row.detail) li.append(el('span', 'det', row.detail));
+
+    li.onclick = (event) => {
+      // Ctrl (or Cmd) adds this opening to the selection rather than replacing
+      // it: four tiers that all want the same shelf is one edit, not four.
+      if (row.kind === 'zone' && (event.ctrlKey || event.metaKey)) {
+        send({ name: 'select_zone', zone: row.zone, value: 'add' });
+        return;
+      }
+      // Counted rather than left to the dblclick event: the first click
+      // selects, which redraws the tree and replaces this very row, and a
+      // browser will not call a row that no longer exists double-clicked.
+      if (row.kind === 'zone' && clickedTwice(row.zone)) {
+        renameHere(li, name, row.zone);
+        return;                              // renaming is not re-selecting
+      }
+      send(row.kind === 'division'
+        ? { name: 'select_division', zone: row.zone, index: row.index }
+        : { name: 'select_zone', zone: row.zone });
+    };
+    li.oncontextmenu = (event) => {
+      event.preventDefault();
+      const where = row.kind === 'division' ? 'division' : 'zone';
+      openMenu(event, session.menu(where, row.zone, row.index, null));
+    };
+    host.append(li);
+  });
+}
+
+/* Two clicks on the same row, close together. */
+const DOUBLE_MS = 450;
+let lastRowClick = { key: '', at: -1e9 };
+
+function clickedTwice(zone) {
+  const key = JSON.stringify(zone || []);
+  const now = performance.now();
+  const again = key === lastRowClick.key && now - lastRowClick.at < DOUBLE_MS;
+  lastRowClick = again ? { key: '', at: -1e9 } : { key, at: now };
+  return again;
+}
+
+/* Renaming where the name is, rather than in a panel across the window. The
+ * row keeps its place, so there is never a question of which one is being
+ * renamed. Enter and clicking away commit; Escape leaves it as it was. */
+function renameHere(li, span, zone) {
+  const was = span.textContent;
+  const input = el('input', 'rename');
+  input.type = 'text';
+  input.value = was;
+  let closed = false;
+  const done = (commit) => {
+    if (closed) return;
+    closed = true;
+    const typed = input.value;
+    li.replaceChild(span, input);
+    if (commit && typed !== was) send({ name: 'set_name', zone, value: typed });
+  };
+  input.onkeydown = (event) => {
+    event.stopPropagation();               // Delete means a character in here
+    if (event.key === 'Enter') done(true);
+    else if (event.key === 'Escape') done(false);
+  };
+  input.onblur = () => done(true);
+  input.onclick = (event) => event.stopPropagation();
+  input.ondblclick = (event) => event.stopPropagation();
+  li.replaceChild(input, span);
+  input.focus();
+  input.select();
+}
+
+/* The undo history, out where it can be seen. Clicking a step goes there,
+ * however far back — and the steps taken back are still listed, because a
+ * history that hides them cannot show you the way forward again. */
+function drawHistory(rows) {
+  const host = $('history');
+  if (!host) return;
+  host.innerHTML = '';
+  for (const row of rows) {
+    const li = el('li');
+    li.dataset.current = row.current ? '1' : '0';
+    li.dataset.undone = row.undone ? '1' : '0';
+    li.append(el('span', 'mark', row.current ? '▸' : ''), el('span', '', row.label));
+    li.onclick = () => send({ name: 'go_to_step', value: row.at });
+    host.append(li);
+  }
+  host.scrollTop = host.scrollHeight;
+}
+
+function drawParts(rows) {
+  const host = $('parts');
+  host.innerHTML = '';
+  for (const row of rows) {
+    const li = el('li');
+    li.dataset.selected = row.selected ? '1' : '0';
+    li.tabIndex = 0;
+    li.append(el('span', '', row.label), el('span', 'role', row.role),
+              el('span', 'size', row.size));
+    li.onclick = () => send({ name: 'select_part', value: row.id });
+    li.oncontextmenu = (event) => {
+      event.preventDefault();
+      send({ name: 'select_part', value: row.id });
+      openMenu(event, session.menu('part', null, null, row.id));
+    };
+    host.append(li);
+  }
+}
+
+function drawCut(rows) {
+  const body = $('cut').tBodies[0];
+  body.innerHTML = '';
+  for (const row of rows) {
+    const tr = document.createElement('tr');
+    for (const value of [row.label, row.role, row.qty, row.length, row.width,
+                         row.thickness, row.material, row.grain]) {
+      tr.append(el('td', '', value));
+    }
+    body.append(tr);
+  }
+}
+
+function drawDetail(detail) {
+  const host = $('detail');
+  host.innerHTML = '';
+  if (!detail.rows.length) host.textContent = '—';
+  else {
+    host.append(el('b', '', detail.title), document.createTextNode('\n'));
+    for (const [key, value] of detail.rows) {
+      host.append(document.createTextNode(key.padEnd(11, ' ') + value + '\n'));
+    }
+  }
+  drawInspector(detail.fields || []);
+}
+
+/* The editable half of the properties panel: what can be changed about the
+ * selection, without leaving it. Rebuilt only when the *shape* changes — a
+ * different selection means different fields — and never over a control the
+ * person is currently in. */
+function drawInspector(fields) {
+  // Created if missing, because a cached index.html beside a new script is a
+  // real thing that happens, and it should cost a missing panel rather than a
+  // thrown exception that stops the whole frame from being drawn.
+  let host = $('inspector');
+  if (!host) {
+    host = el('div', 'fields');
+    host.id = 'inspector';
+    ($('detail') || document.body).after(host);
+  }
+  const shape = fields.map((f) => f.name + ':' + f.kind).join(',');
+  if (host.dataset.shape !== shape) {
+    host.innerHTML = '';
+    for (const field of fields) host.append(inspectorRow(field));
+    host.dataset.shape = shape;
+  }
+  for (const field of fields) {
+    const node = host.querySelector(`[data-name="${field.name}"]`);
+    if (!node || node === document.activeElement) continue;
+    if (field.kind === 'toggle') node.checked = field.value === 'True';
+    else node.value = field.value;
+  }
+}
+
+function inspectorRow(field) {
+  const row = el('div', 'field' + (field.kind === 'toggle' ? ' toggle-row' : ''));
+  const post = (value) => send(Object.assign({}, field.action, { value }));
+
+  if (field.kind === 'toggle') {
+    const label = el('label');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.dataset.name = field.name;
+    box.checked = field.value === 'True';
+    box.addEventListener('change', () => post(box.checked));
+    label.append(box, document.createTextNode(field.label));
+    row.append(label);
+    return row;
+  }
+
+  row.append(el('label', '', field.label));
+  if (field.kind === 'choice') {
+    const select = document.createElement('select');
+    select.dataset.name = field.name;
+    for (const choice of field.choices) {
+      const option = document.createElement('option');
+      option.value = option.textContent = choice;
+      option.selected = choice === field.value;
+      select.append(option);
+    }
+    select.addEventListener('change', () => post(select.value));
+    row.append(select);
+    return row;
+  }
+
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.dataset.name = field.name;
+  input.value = field.value;
+  input.addEventListener('change', () => post(input.value));
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') { event.preventDefault(); input.blur(); }
+  });
+  row.append(input);
+  return row;
+}
+
+const GLYPH = { bad: '■', now: '▲', good: '●', held: '·' };
+
+function drawStatus(status) {
+  const host = $('status');
+  host.hidden = !status.text;
+  if (!status.text) return;
+  host.dataset.tone = status.tone;
+  host.innerHTML = '';
+  // Binnacle: never colour alone — the glyph carries the same meaning.
+  host.append(el('span', 'glyph', GLYPH[status.tone] || '·'),
+              document.createTextNode(status.text));
+  if (status.fix) host.append(el('span', 'fix', '→ ' + status.fix));
+}
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+/* ---- the preview --------------------------------------------------------- */
+/* Cabinet oblique: the front face is true and depth recedes up and to the
+   right at 45 degrees, half scale — the idiom cabinet drawings have always
+   used, and the angle that shows shelves once the fronts are hidden. */
+
+const RECEDE = Math.cos(Math.PI / 4) * 0.5;
+const VIEW = [-RECEDE, -RECEDE, -1];
+
+const FACES = [
+  [[0, 1, 2, 3], [0, 0, -1], 0.55],
+  [[4, 5, 6, 7], [0, 0, 1], 1.00],
+  [[0, 1, 5, 4], [0, -1, 0], 0.72],
+  [[3, 2, 6, 7], [0, 1, 0], 0.88],
+  [[0, 3, 7, 4], [-1, 0, 0], 0.66],
+  [[1, 2, 6, 5], [1, 0, 0], 0.80],
+];
+const CORNERS = [
+  [0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0],
+  [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1],
+];
+
+const TONE = {
+  now: '#E8A33D',
+  good: '#2E6F6A',
+  held: '#33465A',
+  front: '#4A6076',
+};
+
+const facing = FACES.filter(([, n]) => n[0] * VIEW[0] + n[1] * VIEW[1] + n[2] * VIEW[2] < 0);
+
+function project(x, y, z) {
+  const back = RECEDE * z;
+  return [x - back, -y + back];
+}
+
+function shade(hex, factor) {
+  const n = parseInt(hex.slice(1), 16);
+  const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+    .map((v) => Math.max(0, Math.min(255, Math.round(v * factor))));
+  return `rgb(${rgb.join(',')})`;
+}
+
+function resizeScene() {
+  const canvas = $('scene');
+  const ratio = window.devicePixelRatio || 1;
+  const box = canvas.getBoundingClientRect();
+  canvas.width = Math.max(1, Math.round(box.width * ratio));
+  canvas.height = Math.max(1, Math.round(box.height * ratio));
+  paint(box.width, box.height, ratio);
+}
+
+function paint(width, height, ratio) {
+  const canvas = $('scene');
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  hits = [];
+
+  const boxes = (screen ? screen.scene : []).map((box) => ({
+    box,
+    lo: box.lo.map((v) => v / 1e6),
+    hi: box.hi.map((v) => v / 1e6),
+  }));
+  if (!boxes.length) return;
+
+  const points = [];
+  for (const { lo, hi } of boxes) {
+    for (const x of [lo[0], hi[0]]) {
+      for (const y of [lo[1], hi[1]]) {
+        for (const z of [lo[2], hi[2]]) points.push(project(x, y, z));
+      }
+    }
+  }
+  const xs = points.map((p) => p[0]), ys = points.map((p) => p[1]);
+  const minX = Math.min(...xs), maxX = Math.max(...xs);
+  const minY = Math.min(...ys), maxY = Math.max(...ys);
+  const margin = 26;
+  const scale = Math.min((width - 2 * margin) / Math.max(maxX - minX, 1e-6),
+                         (height - 2 * margin) / Math.max(maxY - minY, 1e-6));
+  const offX = (width - (maxX - minX) * scale) / 2 - minX * scale;
+  const offY = (height - (maxY - minY) * scale) / 2 - minY * scale;
+  const at = (x, y, z) => {
+    const [sx, sy] = project(x, y, z);
+    return [sx * scale + offX, sy * scale + offY];
+  };
+  view = { scale, offX, offY };
+
+  // Already farthest-first: the order arrived with the frame, because which
+  // panel covers which is a fact about the model, not about a canvas.
+
+  const mark = screen && screen.opening;
+
+  for (const { box, lo, hi } of boxes) {
+    const corners = CORNERS.map(([cx, cy, cz]) =>
+      at(cx ? hi[0] : lo[0], cy ? hi[1] : lo[1], cz ? hi[2] : lo[2]));
+    hits.push([box, corners]);
+
+    const base = box.tone === 'now' ? TONE.now
+      : box.tone === 'good' ? TONE.good
+      : box.is_front ? TONE.front : TONE.held;
+
+    ctx.lineWidth = box.selected ? 2 : 0.8;
+    ctx.strokeStyle = box.selected ? TONE.now : '#26333E';
+    for (const [indices, , lighting] of facing) {
+      ctx.fillStyle = shade(base, lighting);
+      ctx.beginPath();
+      indices.forEach((i, k) => {
+        const [x, y] = corners[i];
+        if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  // The selected opening, over the solids rather than among them: it is a
+  // space, not a panel, so it takes no part in the depth ordering. Washed
+  // rather than filled, because the point is where it is — not to hide what
+  // is inside it.
+  if (mark) {
+    const lo = mark.lo.map((v) => v / 1e6);
+    const hi = mark.hi.map((v) => v / 1e6);
+    const corners = CORNERS.map(([cx, cy, cz]) =>
+      at(cx ? hi[0] : lo[0], cy ? hi[1] : lo[1], cz ? hi[2] : lo[2]));
+    ctx.save();
+    ctx.fillStyle = 'rgba(232,163,61,.18)';
+    ctx.strokeStyle = 'rgba(232,163,61,.82)';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([6, 4]);
+    for (const [indices] of facing) {
+      ctx.beginPath();
+      indices.forEach((i, k) => {
+        const [x, y] = corners[i];
+        if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+/* Screen back to cabinet coordinates, on the plane at depth z. A projection
+ * loses a dimension and cannot be undone without being told which — and here
+ * it can be, because a division slides along one axis inside a panel whose
+ * depth is already known. Millimetres out, as the projection works in. */
+function unproject(x, y, z) {
+  const back = RECEDE * z;
+  return [(x - view.offX) / view.scale + back, -((y - view.offY) / view.scale - back)];
+}
+
+/* Where the pointer is along the axis this division slides on, in nanometres. */
+function alongAxis(box, x, y) {
+  const midZ = (box.lo[2] + box.hi[2]) / 2e6;
+  const [cx, cy] = unproject(x, y, midZ);
+  return Math.round((box.axis === 'Vertical' ? cx : cy) * 1e6);
+}
+
+function boxAt(x, y) {
+  // nearest first, the reverse of the painting order
+  for (let i = hits.length - 1; i >= 0; i--) {
+    const [box, corners] = hits[i];
+    for (const [indices] of facing) {
+      if (inside(x, y, indices.map((k) => corners[k]))) return box;
+    }
+  }
+  return null;
+}
+
+function inside(x, y, polygon) {
+  let hit = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [xi, yi] = polygon[i], [xj, yj] = polygon[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
+  }
+  return hit;
+}
+
+/* ---- menus, built from what the view layer describes ---------------------- */
+
+function openMenu(event, described) {
+  const items = toJs(described);
+  const host = $('menu');
+  host.innerHTML = '';
+  host.hidden = false;
+  build(host, items);
+  const width = host.offsetWidth, height = host.offsetHeight;
+  host.style.left = Math.min(event.clientX, window.innerWidth - width - 8) + 'px';
+  host.style.top = Math.min(event.clientY, window.innerHeight - height - 8) + 'px';
+}
+
+function build(host, items) {
+  for (const item of items) {
+    if (item.kind === 'separator') { host.append(el('div', 'sep')); continue; }
+    if (item.kind === 'heading') { host.append(el('div', 'row heading', item.label)); continue; }
+
+    const row = el('div', 'row ' + (item.enabled && item.action ? 'item' : 'disabled'));
+    row.append(el('span', 'tick', item.checked ? '✓' : ' '));
+    row.append(el('span', '', item.label));
+    // a control greyed with no reason leaves the user guessing
+    if (item.why && !item.enabled) row.title = item.why;
+    if (item.kind === 'submenu') {
+      // The submenu lives *inside* its row, so it can fly out on hover. Listed
+      // inline it was honest and unusable: "add several" alone put twenty rows
+      // in the menu and pushed the top of it off the screen.
+      row.append(el('span', 'arrow', '›'));
+      const sub = el('div', 'sub');
+      build(sub, item.items);
+      row.append(sub);
+      // Kept on screen when it opens: a menu near the right edge flies out to
+      // the left instead, and a long one slides up rather than off the bottom.
+      row.addEventListener('mouseenter', () => {
+        sub.classList.remove('flip');
+        sub.style.top = '';
+        const box = sub.getBoundingClientRect();
+        if (box.right > window.innerWidth - 8) sub.classList.add('flip');
+        const over = sub.getBoundingClientRect().bottom - (window.innerHeight - 8);
+        if (over > 0) sub.style.top = (-5 - over) + 'px';
+      });
+      host.append(row);
+      continue;
+    }
+    if (item.enabled && item.action) {
+      row.onclick = (event) => {
+        event.stopPropagation();
+        closeMenu();
+        closeMenubar();
+        send(item.action);
+      };
+    }
+    host.append(row);
+  }
+}
+
+function closeMenu() { $('menu').hidden = true; }
+
+/* ---- resizable panes ------------------------------------------------------
+ * Each handle drives one CSS variable on the grid, so the layout stays a
+ * layout: the rule says where the panes are, the drag only says how big. A
+ * floor on both sides, because a pane dragged to nothing is a pane a person
+ * then has to work out how to get back.
+ */
+const GUTTERS = {
+  'col-left': { axis: 'x', anchor: 'start', min: 150 },
+  'col-right': { axis: 'x', anchor: 'end', min: 240 },
+  'row-left': { axis: 'y', anchor: 'start', min: 90 },
+  'row-mid': { axis: 'y', anchor: 'start', min: 120 },
+};
+const KEEP = 140;                      // room the far side must keep
+
+function wireGutters() {
+  const grid = $('grid');
+  for (const handle of document.querySelectorAll('.gutter')) {
+    const spec = GUTTERS[handle.dataset.drag];
+    if (!spec) continue;
+
+    const moveTo = (event) => {
+      // measured against whatever the handle divides — the grid for a column,
+      // one column's own stack for a row
+      const box = handle.parentElement.getBoundingClientRect();
+      const span = spec.axis === 'x' ? box.width : box.height;
+      const reach = spec.axis === 'x'
+        ? (spec.anchor === 'end' ? box.right - event.clientX : event.clientX - box.left)
+        : event.clientY - box.top;
+      const ceiling = Math.max(spec.min, span - KEEP);
+      const size = Math.min(Math.max(reach, spec.min), ceiling);
+      grid.style.setProperty('--' + handle.dataset.drag, Math.round(size) + 'px');
+      resizeScene();                   // the canvas is sized in pixels, not by CSS
+    };
+
+    handle.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      handle.setPointerCapture(event.pointerId);
+      handle.dataset.dragging = '1';
+      const stop = () => {
+        handle.removeAttribute('data-dragging');
+        handle.removeEventListener('pointermove', moveTo);
+        handle.removeEventListener('pointerup', stop);
+        handle.removeEventListener('pointercancel', stop);
+      };
+      handle.addEventListener('pointermove', moveTo);
+      handle.addEventListener('pointerup', stop);
+      handle.addEventListener('pointercancel', stop);
+    });
+
+    // Double-click puts it back where it started, which is the way out of a
+    // layout someone has dragged into a corner.
+    handle.addEventListener('dblclick', () => {
+      grid.style.removeProperty('--' + handle.dataset.drag);
+      resizeScene();
+    });
+  }
+}
+
+/* ---- events -------------------------------------------------------------- */
+
+function wire() {
+  $('fronts').onchange = (event) =>
+    send({ name: 'show_fronts', value: event.target.checked });
+
+  // The unit is a control: clicking it moves to the next one. The View menu
+  // still lists them all — this is the shortcut, not the only way.
+  $('unit').onclick = () => send({ name: 'cycle_unit' });
+
+
+  wireGutters();
+
+  const canvas = $('scene');
+  canvas.addEventListener('click', (event) => {
+    if (dragging) return;            // the drag already said what it meant
+    const box = boxAt(...local(canvas, event));
+    send({ name: 'select_part', value: box ? box.id : null });
+  });
+
+  // Dragging a division moves the division — the cause, never the panel. The
+  // page says where the pointer is; the document decides where that lands,
+  // what it snaps to, and that the whole drag is one step to undo.
+  canvas.addEventListener('pointerdown', (event) => {
+    const box = boxAt(...local(canvas, event));
+    if (!box || box.division === null || box.division === undefined) return;
+    event.preventDefault();
+    canvas.setPointerCapture(event.pointerId);
+    dragging = { box, moved: false };
+    send({ name: 'select_part', value: box.id });
+    send({ name: 'start_drag', zone: box.zone, index: box.division });
+  });
+  canvas.addEventListener('pointermove', (event) => {
+    if (!dragging) return;
+    dragging.moved = true;
+    send({ name: 'drag_division', value: alongAxis(dragging.box, ...local(canvas, event)) });
+  });
+  const endDrag = (commit) => {
+    if (!dragging) return;
+    dragging = null;
+    send({ name: commit ? 'drop_division' : 'cancel_drag' });
+  };
+  canvas.addEventListener('pointerup', () => endDrag(true));
+  canvas.addEventListener('pointercancel', () => endDrag(false));
+  canvas.addEventListener('pointermove', (event) => {
+    lastPointer = [event.clientX, event.clientY];
+  });
+  canvas.addEventListener('contextmenu', (event) => {
+    event.preventDefault();
+    const box = boxAt(...local(canvas, event));
+    if (!box) return;
+    send({ name: 'select_part', value: box.id });
+    openMenu(event, session.menu('part', null, null, box.id));
+  });
+
+  window.__pick = boxAt;      // for web/check.py to aim with
+  window.addEventListener('resize', resizeScene);
+  window.addEventListener('click', (event) => {
+    if (!$('menu').contains(event.target)) closeMenu();
+    if (!event.target.closest('#menubar')) closeMenubar();
+  });
+  window.addEventListener('keydown', (event) => {
+    // A number typed while dragging is a position, entered exactly: dragging
+    // is for finding a place, typing is for knowing one.
+    if (dragging && /^[0-9./]$/.test(event.key)) {
+      const box = dragging.box;
+      endDrag(false);
+      typePosition(box, event.key);
+      event.preventDefault();
+      return;
+    }
+    if (event.key === 'Escape' && dragging) { endDrag(false); return; }
+    if (event.key === 'Escape') { closeMenu(); closeMenubar(); }
+    // Delete removes whatever the selection names — unless a field has the
+    // focus, where Delete means delete a character.
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+    if (!typing && (event.key === 'Delete' || event.key === 'Backspace')) {
+      event.preventDefault();
+      send({ name: 'delete_selection' });
+    }
+    const meta = event.ctrlKey || event.metaKey;
+    if (meta && event.key.toLowerCase() === 'z') {
+      event.preventDefault();
+      send({ name: event.shiftKey ? 'redo' : 'undo' });
+    }
+    if (meta && event.key.toLowerCase() === 'y') {
+      event.preventDefault();
+      send({ name: 'redo' });
+    }
+  });
+}
+
+/* An exact position, typed where the drag was. Ends in the same action the
+ * inspector's field sends, so there is one answer to where a division is. */
+function typePosition(box, seed) {
+  const entry = el('input', 'typed');
+  entry.type = 'text';
+  entry.value = seed;
+  entry.style.left = (lastPointer[0] + 10) + 'px';
+  entry.style.top = (lastPointer[1] + 10) + 'px';
+  let closed = false;
+  const done = (commit) => {
+    // Flagged rather than tested for connection: removing a focused element
+    // fires blur while it is still in the document, so the handler ran again
+    // and tried to remove it twice.
+    if (closed) return;
+    closed = true;
+    const typed = entry.value;
+    entry.remove();
+    if (commit && typed) {
+      send({ name: 'set_position', zone: box.zone, index: box.division, value: typed });
+    }
+  };
+  entry.onkeydown = (event) => {
+    event.stopPropagation();
+    if (event.key === 'Enter') done(true);
+    else if (event.key === 'Escape') done(false);
+  };
+  entry.onblur = () => done(true);
+  document.body.append(entry);
+  entry.focus();
+  entry.setSelectionRange(seed.length, seed.length);
+}
+
+function local(canvas, event) {
+  const box = canvas.getBoundingClientRect();
+  return [event.clientX - box.left, event.clientY - box.top];
+}
+
+boot().catch((error) => {
+  $('boot-note').textContent = 'failed: ' + error.message;
+  $('boot-note').style.color = '#E06C5A';
+  console.error(error);
+});
