@@ -19,6 +19,8 @@ let hits = [];           // [box, corners] in painting order, for picking
 let view = { scale: 1, offX: 0, offY: 0 };   // the last transform, for unprojecting
 let dragging = null;     // the division being dragged in the preview
 let lastPointer = [0, 0];
+let navigating = null;   // {kind:'orbit'|'pan'} while the view is being moved
+let hovering = null;     // the id of the box under the pointer
 
 /* ---- boot ---------------------------------------------------------------- */
 
@@ -178,6 +180,7 @@ function drawFrame(next) {
   drawCommand($('undo'), screen.undo);
   drawCommand($('redo'), screen.redo);
   drawHistory(screen.history || []);
+  drawRail(screen);
   resizeScene();
 }
 
@@ -441,6 +444,22 @@ function renameHere(li, span, zone) {
   input.select();
 }
 
+/* The bottom rail: what is selected, which way we are looking, what unit. */
+function drawRail(frame) {
+  const sel = frame.selection || {};
+  const cam = frame.camera || {};
+  const many = (sel.also || []).length;
+  const said = sel.index !== null && sel.index !== undefined ? frame.detail.title
+    : many ? (many + 1) + ' openings'
+    : sel.part ? sel.part
+    : sel.zone ? frame.detail.title
+    : frame.parts.length + ' parts';
+  $('rail-selection').textContent = said;
+  $('rail-view').textContent = (cam.name || 'Turned')
+    + (cam.zoom && cam.zoom !== 1 ? ' · ' + Math.round(cam.zoom * 100) + '%' : '');
+  $('rail-unit').textContent = frame.unit;
+}
+
 /* The undo history, out where it can be seen. Clicking a step goes there,
  * however far back — and the steps taken back are still listed, because a
  * history that hides them cannot show you the way forward again. */
@@ -626,9 +645,23 @@ const TONE = {
 
 const facing = FACES.filter(([, n]) => n[0] * VIEW[0] + n[1] * VIEW[1] + n[2] * VIEW[2] < 0);
 
+/* The camera says which way we are facing; this turns that into pixels. Screen
+ * y grows downward, which is a fact about canvases and not about the view — the
+ * basis arrives maths-up and is flipped here. */
+function basis() {
+  const cam = (screen && screen.camera) || { kind: 'oblique' };
+  if (cam.kind === 'oblique') {
+    return [[1, 0, -RECEDE], [0, 1, -RECEDE], [RECEDE, RECEDE, 1]];
+  }
+  const a = (cam.yaw || 0) * Math.PI / 180, b = (cam.pitch || 0) * Math.PI / 180;
+  const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
+  return [[ca, 0, -sa], [-sa * sb, cb, -ca * sb], [sa * cb, sb, ca * cb]];
+}
+
 function project(x, y, z) {
-  const back = RECEDE * z;
-  return [x - back, -y + back];
+  const [ex, ey] = basis();
+  return [x * ex[0] + y * ex[1] + z * ex[2],
+          -(x * ey[0] + y * ey[1] + z * ey[2])];
 }
 
 function shade(hex, factor) {
@@ -673,10 +706,13 @@ function paint(width, height, ratio) {
   const minX = Math.min(...xs), maxX = Math.max(...xs);
   const minY = Math.min(...ys), maxY = Math.max(...ys);
   const margin = 26;
-  const scale = Math.min((width - 2 * margin) / Math.max(maxX - minX, 1e-6),
-                         (height - 2 * margin) / Math.max(maxY - minY, 1e-6));
-  const offX = (width - (maxX - minX) * scale) / 2 - minX * scale;
-  const offY = (height - (maxY - minY) * scale) / 2 - minY * scale;
+  const cam = (screen && screen.camera) || { zoom: 1, pan: [0, 0] };
+  const fit = Math.min((width - 2 * margin) / Math.max(maxX - minX, 1e-6),
+                       (height - 2 * margin) / Math.max(maxY - minY, 1e-6));
+  const scale = fit * (cam.zoom || 1);
+  const pan = cam.pan || [0, 0];
+  const offX = (width - (maxX - minX) * scale) / 2 - minX * scale + pan[0] * width;
+  const offY = (height - (maxY - minY) * scale) / 2 - minY * scale - pan[1] * height;
   const at = (x, y, z) => {
     const [sx, sy] = project(x, y, z);
     return [sx * scale + offX, sy * scale + offY];
@@ -697,10 +733,12 @@ function paint(width, height, ratio) {
       : box.tone === 'good' ? TONE.good
       : box.is_front ? TONE.front : TONE.held;
 
-    ctx.lineWidth = box.selected ? 2 : 0.8;
-    ctx.strokeStyle = box.selected ? TONE.now : '#26333E';
+    // hover is its own state: brighter than held, quieter than the selection
+    const under = hovering === box.id && !box.selected;
+    ctx.lineWidth = box.selected ? 2 : (under ? 1.4 : 0.8);
+    ctx.strokeStyle = box.selected ? TONE.now : (under ? TONE.good : '#26333E');
     for (const [indices, , lighting] of facing) {
-      ctx.fillStyle = shade(base, lighting);
+      ctx.fillStyle = shade(base, lighting * (under ? 1.25 : 1));
       ctx.beginPath();
       indices.forEach((i, k) => {
         const [x, y] = corners[i];
@@ -711,6 +749,12 @@ function paint(width, height, ratio) {
       ctx.stroke();
     }
   }
+
+  ctx.font = '11px ui-monospace, monospace';
+  ctx.fillStyle = '#7E8F9F';
+  ctx.fillText((cam.name || 'Turned')
+    + (cam.zoom && cam.zoom !== 1 ? '  ·  ' + Math.round(cam.zoom * 100) + '%' : ''),
+    12, height - 10);
 
   // The selected opening, over the solids rather than among them: it is a
   // space, not a panel, so it takes no part in the depth ordering. Washed
@@ -745,8 +789,14 @@ function paint(width, height, ratio) {
  * it can be, because a division slides along one axis inside a panel whose
  * depth is already known. Millimetres out, as the projection works in. */
 function unproject(x, y, z) {
-  const back = RECEDE * z;
-  return [(x - view.offX) / view.scale + back, -((y - view.offY) / view.scale - back)];
+  // Only the two axes the screen carries can be recovered; the third is given.
+  // Solved rather than inverted by hand, so it holds for any camera.
+  const [ex, ey] = basis();
+  const sx = (x - view.offX) / view.scale - z * ex[2];
+  const sy = (y - view.offY) / view.scale + z * ey[2];
+  const det = ex[0] * -ey[1] - ex[1] * -ey[0];
+  if (Math.abs(det) < 1e-9) return [0, 0];
+  return [(sx * -ey[1] - ex[1] * sy) / det, (ex[0] * sy - sx * -ey[0]) / det];
 }
 
 /* Where the pointer is along the axis this division slides on, in nanometres. */
@@ -936,6 +986,52 @@ function wire() {
   };
   canvas.addEventListener('pointerup', () => endDrag(true));
   canvas.addEventListener('pointercancel', () => endDrag(false));
+
+  // The wheel zooms, the middle button slides, the right button turns: the
+  // bindings every 3D tool uses, so a hand that has used one knows this one.
+  canvas.addEventListener('wheel', (event) => {
+    event.preventDefault();
+    send({ name: 'zoom_view', value: Math.pow(1.12, -event.deltaY / 100) });
+  }, { passive: false });
+  canvas.addEventListener('dblclick', () => send({ name: 'fit_view' }));
+  canvas.addEventListener('pointerdown', (event) => {
+    if (event.button !== 1 && event.button !== 2) return;
+    event.preventDefault();
+    canvas.setPointerCapture(event.pointerId);
+    navigating = { kind: event.button === 1 ? 'pan' : 'orbit', x: event.clientX, y: event.clientY };
+  });
+  canvas.addEventListener('contextmenu', (event) => {
+    // the right button turns the view; the menu is on the tree and the parts
+    if (navigating) event.preventDefault();
+  });
+  window.addEventListener('pointermove', (event) => {
+    if (!navigating) return;
+    const dx = event.clientX - navigating.x, dy = event.clientY - navigating.y;
+    navigating.x = event.clientX; navigating.y = event.clientY;
+    if (navigating.kind === 'orbit') {
+      send({ name: 'orbit', value: { yaw: dx * 0.5, pitch: dy * 0.5 } });
+    } else {
+      const box = canvas.getBoundingClientRect();
+      send({ name: 'pan_view', value: { x: dx / box.width, y: -dy / box.height } });
+    }
+  });
+  window.addEventListener('pointerup', () => { navigating = null; });
+
+  // hover: say what is under the pointer before it is clicked
+  canvas.addEventListener('pointermove', (event) => {
+    if (dragging || navigating) return;
+    const box = boxAt(...local(canvas, event));
+    const name = box ? box.id : null;
+    if (name !== hovering) {
+      hovering = name;
+      canvas.title = name || '';
+      canvas.style.cursor = box ? 'pointer' : 'default';
+      resizeScene();
+    }
+  });
+  canvas.addEventListener('pointerleave', () => {
+    if (hovering) { hovering = null; resizeScene(); }
+  });
   canvas.addEventListener('pointermove', (event) => {
     lastPointer = [event.clientX, event.clientY];
   });
@@ -964,10 +1060,19 @@ function wire() {
       return;
     }
     if (event.key === 'Escape' && dragging) { endDrag(false); return; }
+    // the number row picks a view, F fits — but not while a field has focus
+    if (!typingSomewhere() && !dragging) {
+      const views = (screen && screen.views) || [];
+      if (/^[1-9]$/.test(event.key) && views[Number(event.key) - 1]) {
+        send({ name: 'set_view', value: views[Number(event.key) - 1] });
+        return;
+      }
+      if (event.key.toLowerCase() === 'f') { send({ name: 'fit_view' }); return; }
+    }
     if (event.key === 'Escape') { closeMenu(); closeMenubar(); }
     // Delete removes whatever the selection names — unless a field has the
     // focus, where Delete means delete a character.
-    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+    const typing = typingSomewhere();
     if (!typing && (event.key === 'Delete' || event.key === 'Backspace')) {
       event.preventDefault();
       send({ name: 'delete_selection' });
@@ -1014,6 +1119,10 @@ function typePosition(box, seed) {
   document.body.append(entry);
   entry.focus();
   entry.setSelectionRange(seed.length, seed.length);
+}
+
+function typingSomewhere() {
+  return /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
 }
 
 function local(canvas, event) {

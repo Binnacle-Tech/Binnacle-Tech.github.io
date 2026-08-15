@@ -114,6 +114,15 @@ button.cmd:focus-visible, .tree li:focus-visible, .parts li:focus-visible{
 .toggle{display:flex; align-items:center; gap:6px; font-size:12.5px; color:var(--muted); cursor:pointer}
 .toggle input{accent-color:var(--amber)}
 
+/* ---- the bottom rail ------------------------------------------------------ */
+.rail{
+  display:flex; align-items:center; gap:14px; padding:4px 14px; flex:0 0 auto;
+  background:var(--panel); border-top:1px solid var(--hair);
+  font-size:11.5px; color:var(--muted-2);
+}
+.rail-cell{white-space:nowrap}
+#rail-selection{overflow:hidden; text-overflow:ellipsis}
+
 /* ---- panes --------------------------------------------------------------- */
 /* Three columns of panes with a draggable gutter between each, and each column
    splitting its own two panes: the structure tree and the preview want the
