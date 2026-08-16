@@ -169,6 +169,10 @@ function drawFrame(next) {
   screen = next;
   window.__frame = next;   // for web/check.py to look at
   $('unit').textContent = screen.unit;
+  // from the frame, not from the page: the version tells you which *sources*
+  // the tab is running, which is the thing a cached copy gets wrong
+  const version = $('version');
+  if (version) version.textContent = screen.version ? 'v' + screen.version : '';
   drawMenubar(screen.menus || []);
   $('fronts').checked = screen.show_fronts;
   drawFields(screen.fields);
