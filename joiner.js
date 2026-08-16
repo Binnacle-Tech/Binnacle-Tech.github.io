@@ -29,8 +29,15 @@ const CDN = 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/';
 /* Local copy first, CDN second. A vendored runtime makes the build genuinely
    static — no network at all, which is also the cleanest answer to the AGPL
    network clause — while the fallback keeps a bare checkout working. */
+/* What the build put in this folder: 'local' if the runtime is vendored here,
+   'cdn' if it is not. A folder built by web/build.py says so; a source tree
+   served straight out of web/ says nothing, and then the page asks. */
+const RUNTIME = document.documentElement.dataset.runtime || 'ask';
+
 async function loadRuntime(step) {
-  for (const base of ['vendor/pyodide/', CDN]) {
+  const bases = RUNTIME === 'cdn' ? [CDN] : ['vendor/pyodide/', CDN];
+  for (const base of bases) {
+    if (base !== CDN && RUNTIME === 'ask' && !(await vendored(base))) continue;
     try {
       await addScript(base + 'pyodide.js');
       step(base === CDN ? 'starting python (cdn)…' : 'starting python…', 18);
@@ -39,7 +46,23 @@ async function loadRuntime(step) {
       console.warn('pyodide not at ' + base, error);
     }
   }
-  throw new Error('no Python runtime — run web/build.py and check vendor/pyodide/');
+  throw new Error('no Python runtime — the CDN is unreachable and this build '
+    + 'has no vendored copy (python web/build.py --out … --pyodide)');
+}
+
+/* Whether the runtime is really there, for a source tree that carries no
+   marker. A missing file comes back from a web host as its own 404 *page*,
+   which the browser refuses to execute on MIME grounds and reports in red —
+   the fallback always worked, but it looked like the program breaking. */
+async function vendored(base) {
+  try {
+    const answer = await fetch(base + 'pyodide.js', { method: 'HEAD' });
+    if (!answer.ok) return false;
+    // a 200 that is HTML is somebody's index page, not a script
+    return !/text\/html/i.test(answer.headers.get('content-type') || '');
+  } catch (error) {
+    return false;                      // no such path, or the host said no
+  }
 }
 
 function addScript(src) {
