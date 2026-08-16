@@ -12,6 +12,12 @@
   "vendor/fonts/OFL-IBM_Plex_Mono.txt",
   "vendor/fonts/OFL-Inter.txt",
   "vendor/fonts/OFL-Space_Grotesk.txt",
-  "vendor/fonts/SpaceGrotesk-VariableFont_wght.ttf"
+  "vendor/fonts/SpaceGrotesk-VariableFont_wght.ttf",
+  "vendor/pyodide/pyodide-lock.json",
+  "vendor/pyodide/pyodide.asm.js",
+  "vendor/pyodide/pyodide.asm.wasm",
+  "vendor/pyodide/pyodide.js",
+  "vendor/pyodide/pyodide.mjs",
+  "vendor/pyodide/python_stdlib.zip"
  ]
 }
