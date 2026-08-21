@@ -108,15 +108,23 @@
 
     <section class="pane pane-props">
       <div class="pane-head"><span class="idx">00</span> PROPERTIES</div>
-      <div id="fields" class="fields"></div>
-      <div class="pane-sub">SELECTED</div>
-      <div id="detail" class="detail mono">—</div>
-      <div id="inspector" class="fields"></div>
-      <div id="status" class="status"></div>
-      <div class="pane-sub">HISTORY</div>
-      <ul id="history" class="history"></ul>
+      <div class="props-top">
+        <div id="fields" class="fields"></div>
+        <div class="pane-sub">SELECTED</div>
+        <div id="detail" class="detail mono">—</div>
+        <div id="inspector" class="fields"></div>
+        <div id="status" class="status"></div>
+      </div>
+
     </section>
 
+  </div>
+
+  <!-- The timeline: one mark per step, left to right, the words on hover.
+       Clicking a mark goes there, however far back. -->
+  <div class="timeline">
+    <ul id="history" class="history"></ul>
+    <span id="history-now" class="timeline-now"></span>
   </div>
 
   <!-- The bottom rail: state, never news. Nothing critical lives down here —
@@ -130,6 +138,8 @@
 </main>
 
 <div id="menu" class="menu" hidden></div>
+<!-- a window for the things that are documents, not state -->
+<div id="notice" class="notice" hidden></div>
 
 <script src="joiner.js"></script>
 </body>

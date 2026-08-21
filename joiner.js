@@ -207,6 +207,7 @@ function drawFrame(next) {
   drawCommand($('undo'), screen.undo);
   drawCommand($('redo'), screen.redo);
   drawHistory(screen.history || []);
+  drawNotice(screen.notice);
   drawRail(screen);
   resizeScene();
 }
@@ -214,6 +215,14 @@ function drawFrame(next) {
 /* The menu bar. Same descriptions as the right-click menus, drawn along the
  * top instead of at the cursor — so the two can never offer different things.
  * Rebuilt only when the shape changes, which keeps an open menu open. */
+/* Whether a row can be used. A submenu carries no action of its own — it
+ * carries the rows that do — so asking for one greyed every submenu in the
+ * bar, and left a *newly* enabled item greyed until the menu's shape changed:
+ * the tape fraction turned on with the unit and still read as refused. */
+function usable(item) {
+  return !!(item.enabled && (item.action || item.kind === 'submenu'));
+}
+
 function drawMenubar(menus) {
   const host = $('menubar');
   if (!host) return;
@@ -256,12 +265,14 @@ function syncMenubar(menus) {
       if (item.kind === 'separator') continue;
       const row = rows[i++];
       if (!row) break;
-      row.className = 'row ' + (item.enabled && item.action ? 'item' : 'disabled');
+      row.className = 'row ' + (usable(item) ? 'item' : 'disabled');
+      if (item.why && !item.enabled) row.title = item.why;
       const tick = row.querySelector('.tick');
       if (tick) tick.textContent = item.checked ? '✓' : ' ';
       for (const child of item.items || []) {
         const sub = rows[i++];
         if (!sub) break;
+        sub.className = 'row ' + (usable(child) ? 'item' : 'disabled');
         const mark = sub.querySelector('.tick');
         if (mark) mark.textContent = child.checked ? '✓' : ' ';
       }
@@ -400,8 +411,13 @@ function drawTree(rows) {
     const name = el('span', 'name', row.label);
     if (row.kind === 'zone') name.title = 'Double-click to rename';
     li.append(twist, name);
+    let det = null;
     if (row.kind === 'zone' && row.detail) li.append(el('span', 'front', row.detail));
-    else if (row.detail) li.append(el('span', 'det', row.detail));
+    else if (row.detail) {
+      det = el('span', 'det', row.detail);
+      if (row.kind === 'division') det.title = 'Double-click to move it';
+      li.append(det);
+    }
 
     li.onclick = (event) => {
       // Ctrl (or Cmd) adds this opening to the selection rather than replacing
@@ -413,9 +429,15 @@ function drawTree(rows) {
       // Counted rather than left to the dblclick event: the first click
       // selects, which redraws the tree and replaces this very row, and a
       // browser will not call a row that no longer exists double-clicked.
-      if (row.kind === 'zone' && clickedTwice(row.zone)) {
-        renameHere(li, name, row.zone);
+      const key = JSON.stringify([row.zone || [], row.index]);
+      if (row.kind === 'zone' && clickedTwice(key)) {
+        editHere(li, name, { name: 'set_name', zone: row.zone });
         return;                              // renaming is not re-selecting
+      }
+      // the number, edited where it is printed — the same second way in
+      if (row.kind === 'division' && det && clickedTwice(key)) {
+        editHere(li, det, { name: 'set_position', zone: row.zone, index: row.index });
+        return;
       }
       send(row.kind === 'division'
         ? { name: 'select_division', zone: row.zone, index: row.index }
@@ -434,18 +456,18 @@ function drawTree(rows) {
 const DOUBLE_MS = 450;
 let lastRowClick = { key: '', at: -1e9 };
 
-function clickedTwice(zone) {
-  const key = JSON.stringify(zone || []);
+function clickedTwice(key) {
   const now = performance.now();
   const again = key === lastRowClick.key && now - lastRowClick.at < DOUBLE_MS;
   lastRowClick = again ? { key: '', at: -1e9 } : { key, at: now };
   return again;
 }
 
-/* Renaming where the name is, rather than in a panel across the window. The
- * row keeps its place, so there is never a question of which one is being
- * renamed. Enter and clicking away commit; Escape leaves it as it was. */
-function renameHere(li, span, zone) {
+/* Editing a value where it is shown, rather than in a panel across the window.
+ * The row keeps its place, so there is never a question of which one is being
+ * changed. Enter and clicking away commit; Escape leaves it as it was. The
+ * action says what is being edited — a name, or a division's position. */
+function editHere(li, span, action) {
   const was = span.textContent;
   const input = el('input', 'rename');
   input.type = 'text';
@@ -456,7 +478,7 @@ function renameHere(li, span, zone) {
     closed = true;
     const typed = input.value;
     li.replaceChild(span, input);
-    if (commit && typed !== was) send({ name: 'set_name', zone, value: typed });
+    if (commit && typed !== was) send(Object.assign({}, action, { value: typed }));
   };
   input.onkeydown = (event) => {
     event.stopPropagation();               // Delete means a character in here
@@ -469,6 +491,31 @@ function renameHere(li, span, zone) {
   li.replaceChild(input, span);
   input.focus();
   input.select();
+}
+
+/* A window of its own for the things that are documents rather than state.
+ * About and the licence used to be written to the status line — the bottom of
+ * the properties panel, where state goes and where people stop looking. What
+ * it says comes from the view layer; only the shape of the window is ours. */
+function drawNotice(notice) {
+  const host = $('notice');
+  if (!host) return;
+  if (!notice) { host.hidden = true; host.innerHTML = ''; return; }
+  if (host.dataset.title === notice.title && !host.hidden) return;
+  host.dataset.title = notice.title;
+  host.innerHTML = '';
+  const card = el('div', 'notice-card');
+  card.append(el('h2', '', notice.title));
+  for (const line of notice.lines || []) card.append(el('p', '', line));
+  const close = el('button', 'cmd', 'Close');
+  close.onclick = () => send({ name: 'dismiss_notice' });
+  card.append(close);
+  host.append(card);
+  host.hidden = false;
+  host.onclick = (event) => {           // clicking the dimmed page closes it
+    if (event.target === host) send({ name: 'dismiss_notice' });
+  };
+  close.focus();
 }
 
 /* The bottom rail: what is selected, which way we are looking, what unit. */
@@ -490,19 +537,36 @@ function drawRail(frame) {
 /* The undo history, out where it can be seen. Clicking a step goes there,
  * however far back — and the steps taken back are still listed, because a
  * history that hides them cannot show you the way forward again. */
+/* One mark per kind of step. The view layer says what a step *was*; which
+ * shape stands for it belongs to the front end, the same way a tone becomes a
+ * colour here and not there. Plain glyphs: every font the house ships has
+ * them, at every size, in both themes. */
+const STEP_GLYPHS = {
+  open: '⌂', add: '+', remove: '−', move: '↔',
+  front: '▭', name: 'A', copy: '⧉', edit: '·',
+};
+
+/* The history as a timeline along the bottom, left to right, the way every
+ * parametric modeller shows the same thing. It was a column of sentences down
+ * the side, which says how much has happened only if you read all of it. The
+ * words are not gone — they are the hover, and the one you are standing on
+ * says itself in full. */
 function drawHistory(rows) {
   const host = $('history');
   if (!host) return;
   host.innerHTML = '';
   for (const row of rows) {
-    const li = el('li');
-    li.dataset.current = row.current ? '1' : '0';
-    li.dataset.undone = row.undone ? '1' : '0';
-    li.append(el('span', 'mark', row.current ? '▸' : ''), el('span', '', row.label));
-    li.onclick = () => send({ name: 'go_to_step', value: row.at });
-    host.append(li);
+    const step = el('li', 'step', STEP_GLYPHS[row.kind] || STEP_GLYPHS.edit);
+    step.dataset.current = row.current ? '1' : '0';
+    step.dataset.undone = row.undone ? '1' : '0';
+    step.title = row.label;
+    step.onclick = () => send({ name: 'go_to_step', value: row.at });
+    host.append(step);
   }
-  host.scrollTop = host.scrollHeight;
+  const said = (rows.find((r) => r.current) || {}).label || '';
+  const now = $('history-now');
+  if (now) now.textContent = said;
+  host.scrollLeft = host.scrollWidth;
 }
 
 function drawParts(rows) {
@@ -871,11 +935,17 @@ function build(host, items) {
     if (item.kind === 'separator') { host.append(el('div', 'sep')); continue; }
     if (item.kind === 'heading') { host.append(el('div', 'row heading', item.label)); continue; }
 
-    const row = el('div', 'row ' + (item.enabled && item.action ? 'item' : 'disabled'));
+    const row = el('div', 'row ' + (usable(item) ? 'item' : 'disabled'));
+    row.dataset.label = item.label;      // so a check can name a row exactly
     row.append(el('span', 'tick', item.checked ? '✓' : ' '));
     row.append(el('span', '', item.label));
     // a control greyed with no reason leaves the user guessing
     if (item.why && !item.enabled) row.title = item.why;
+    // not a refusal: a warning that the command does more than the label says
+    else if (item.note) {
+      row.append(el('span', 'note', item.note));
+      row.title = item.label + ' — ' + item.note;
+    }
     if (item.kind === 'submenu') {
       // The submenu lives *inside* its row, so it can fly out on hover. Listed
       // inline it was honest and unusable: "add several" alone put twenty rows
@@ -902,11 +972,31 @@ function build(host, items) {
         event.stopPropagation();
         closeMenu();
         closeMenubar();
-        send(item.action);
+        run(item.action, item.ask);
       };
     }
     host.append(row);
   }
+}
+
+/* Do it — or put the one question it needs first. The question is the view
+ * layer's ("how many shelves?"); what asking looks like is the page's. A
+ * cancel does nothing at all, which is the only thing a person expects from a
+ * prompt they backed out of. */
+function run(action, ask) {
+  if (!ask) { send(action); return; }
+  const said = window.prompt(ask.label, String(ask.default != null ? ask.default : 1));
+  if (said === null) return;
+  let got = parseInt(said, 10);
+  if (!isFinite(got)) return;
+  if (ask.least != null) got = Math.max(ask.least, got);
+  if (ask.most != null) got = Math.min(ask.most, got);
+  let value = got;
+  if (ask.field && action.value && typeof action.value === 'object') {
+    value = Object.assign({}, action.value);
+    value[ask.field] = got;
+  }
+  send(Object.assign({}, action, { value: value }));
 }
 
 function closeMenu() { $('menu').hidden = true; }
@@ -994,12 +1084,20 @@ function wire() {
   // what it snaps to, and that the whole drag is one step to undo.
   canvas.addEventListener('pointerdown', (event) => {
     const box = boxAt(...local(canvas, event));
-    if (!box || box.division === null || box.division === undefined) return;
+    if (!box) return;
+    const moves = box.division !== null && box.division !== undefined;
+    if (!moves && !box.resizes) return;
     event.preventDefault();
     canvas.setPointerCapture(event.pointerId);
     dragging = { box, moved: false };
-    send({ name: 'select_part', value: box.id });
-    send({ name: 'start_drag', zone: box.zone, index: box.division });
+    // A carcass face drags the cabinet itself: the side is the width, the top
+    // and bottom the height. Same gesture, same snapping, same one undo step.
+    if (moves) {
+      send({ name: 'select_part', value: box.id });
+      send({ name: 'start_drag', zone: box.zone, index: box.division });
+    } else {
+      send({ name: 'start_drag', value: { resize: box.resizes } });
+    }
   });
   canvas.addEventListener('pointermove', (event) => {
     if (!dragging) return;

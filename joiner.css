@@ -76,6 +76,12 @@ body{
   margin-left:auto; display:flex; align-items:center;
   font-size:11.5px; color:var(--muted); user-select:text;
 }
+/* what a command will do beyond what its label says — a warning, not a
+   refusal, so it sits quietly after the label rather than greying it */
+.menu .row .note, .drop .row .note{
+  margin-left:auto; padding-left:14px; font-size:11px; color:var(--muted);
+  font-style:italic;
+}
 .menus{display:flex; align-items:stretch}
 .menus > .top{
   position:relative; display:flex; align-items:center; padding:7px 11px;
@@ -226,7 +232,12 @@ input.typed:focus{outline:none}
 #scene{flex:1; min-height:0; width:100%; display:block}
 
 /* ---- properties ---------------------------------------------------------- */
-.pane-props{overflow:auto}
+/* The properties column fills its height, and the history takes whatever is
+   left rather than a fixed 180px strip with empty space under it. The panel
+   above scrolls on its own when the selection is a long one, so the list of
+   steps never gets pushed off the bottom. */
+.pane-props{display:flex; flex-direction:column; min-height:0; overflow:hidden}
+.props-top{flex:0 1 auto; min-height:0; overflow:auto}
 .fields{padding:12px 12px 4px; display:grid; gap:9px}
 .field{display:grid; grid-template-columns:74px 1fr; align-items:center; gap:10px}
 .field label{color:var(--muted); font-size:12.5px}
@@ -240,18 +251,28 @@ input.typed:focus{outline:none}
 .field.toggle-row{grid-template-columns:1fr}
 .field.toggle-row label{display:flex; gap:7px; align-items:center; cursor:pointer}
 
+/* ---- the timeline -------------------------------------------------------- */
+.timeline{
+  display:flex; align-items:center; gap:12px; padding:3px 14px; flex:0 0 auto;
+  background:var(--panel); border-top:1px solid var(--hair);
+}
 .history{
-  list-style:none; margin:0 0 14px; padding:2px 0; max-height:180px; overflow:auto;
-  font-size:12px;
+  list-style:none; margin:0; padding:0; display:flex; align-items:center; gap:3px;
+  overflow-x:auto; overflow-y:hidden; min-width:0; flex:1 1 auto;
 }
-.history li{
-  padding:3px 12px; display:flex; gap:6px; cursor:pointer; color:var(--muted);
-  border-left:2px solid transparent; white-space:nowrap;
+.history .step{
+  flex:0 0 auto; width:22px; height:22px; display:grid; place-items:center;
+  font-family:var(--mono); font-size:13px; line-height:1; cursor:pointer;
+  color:var(--muted-2); border:1px solid transparent; border-radius:6px;
+  background:var(--control); user-select:none;
 }
-.history li:hover{background:var(--control)}
-.history li[data-current="1"]{color:var(--text); border-left-color:var(--amber)}
-.history li[data-undone="1"]{opacity:.45}
-.history .mark{font-family:var(--mono); color:var(--amber); width:8px}
+.history .step:hover{color:var(--text); border-color:var(--muted-2)}
+.history .step[data-current="1"]{color:var(--amber); border-color:var(--amber)}
+.history .step[data-undone="1"]{opacity:.4}
+.timeline-now{
+  font-size:11.5px; color:var(--muted-2); white-space:nowrap;
+  overflow:hidden; text-overflow:ellipsis; max-width:38%;
+}
 
 .detail{padding:2px 12px 8px; font-size:12px; color:var(--muted); white-space:pre-wrap}
 #inspector{padding:0 12px 10px}
@@ -310,3 +331,19 @@ tbody tr:hover td{background:var(--control)}
 .menu .row:hover > .sub,.drop .row:hover > .sub{display:block}
 /* a submenu that would run off the right edge opens to the left instead */
 .menu .sub.flip,.drop .sub.flip{left:auto; right:calc(100% - 6px)}
+
+/* ---- a notice: About, the licence — read once, then dismissed ------------- */
+.notice{
+  position:fixed; inset:0; z-index:60; display:flex; align-items:center;
+  justify-content:center; background:rgba(5,8,11,.62); padding:24px;
+}
+.notice-card{
+  max-width:min(560px,92vw); background:var(--panel); color:var(--text);
+  border:1px solid var(--hair); border-radius:12px; padding:22px 24px;
+  box-shadow:0 24px 60px rgba(0,0,0,.6);
+}
+.notice-card h2{
+  font-family:var(--display); font-size:20px; font-weight:600; margin:0 0 10px;
+}
+.notice-card p{margin:0 0 10px; color:var(--muted); font-size:13px}
+.notice-card button{margin-top:8px}
