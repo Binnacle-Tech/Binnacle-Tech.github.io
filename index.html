@@ -84,6 +84,13 @@
       <section class="pane pane-view">
         <div class="pane-head"><span class="idx">10</span> PREVIEW</div>
         <canvas id="scene"></canvas>
+        <!-- The timeline belongs to the view it describes, along the bottom of
+             it, which is where every parametric modeller puts one. Across the
+             whole window it read as a property of the program. -->
+        <div class="timeline">
+          <ul id="history" class="history"></ul>
+          <span id="history-now" class="timeline-now"></span>
+        </div>
       </section>
 
       <div class="gutter gutter-h" data-drag="row-mid" role="separator"
@@ -118,13 +125,6 @@
 
     </section>
 
-  </div>
-
-  <!-- The timeline: one mark per step, left to right, the words on hover.
-       Clicking a mark goes there, however far back. -->
-  <div class="timeline">
-    <ul id="history" class="history"></ul>
-    <span id="history-now" class="timeline-now"></span>
   </div>
 
   <!-- The bottom rail: state, never news. Nothing critical lives down here —

@@ -65,9 +65,14 @@ body{
   display:flex; align-items:stretch; gap:2px; padding:0 12px; flex:0 0 auto;
   background:var(--ink); border-bottom:1px solid var(--hair);
 }
+/* The wordmark, set the way every other page on the fleet sets one: the name
+   in caps at 19px, the display face's heavy weight, tracked *in* by a hundredth
+   rather than out, and the full stop in amber. BEACON. SALVAGE. BINDER.
+   TENSIONER. SIGILGEN. — this is that rule, not a local invention. */
 .menubar .brand{
   display:flex; align-items:center; margin-right:14px;
-  font-family:var(--display); font-weight:600; font-size:14px;
+  font-family:var(--display); font-weight:700; font-size:19px;
+  text-transform:uppercase; letter-spacing:-.01em;
 }
 /* the version, at the far end of the bar: there to answer one question —
    "am I running the thing we just changed?" — so it is quiet and stays out
@@ -237,7 +242,7 @@ input.typed:focus{outline:none}
    above scrolls on its own when the selection is a long one, so the list of
    steps never gets pushed off the bottom. */
 .pane-props{display:flex; flex-direction:column; min-height:0; overflow:hidden}
-.props-top{flex:0 1 auto; min-height:0; overflow:auto}
+.props-top{flex:1 1 auto; min-height:0; overflow:auto}
 .fields{padding:12px 12px 4px; display:grid; gap:9px}
 .field{display:grid; grid-template-columns:74px 1fr; align-items:center; gap:10px}
 .field label{color:var(--muted); font-size:12.5px}
@@ -252,9 +257,13 @@ input.typed:focus{outline:none}
 .field.toggle-row label{display:flex; gap:7px; align-items:center; cursor:pointer}
 
 /* ---- the timeline -------------------------------------------------------- */
+/* Along the bottom of the *viewport*, not of the window: it describes the
+   thing above it, and stretched across the whole program it read as a
+   property of the program. The canvas is a flex child beside it, so the two
+   share the pane and the drawing gives up exactly the strip's height. */
 .timeline{
-  display:flex; align-items:center; gap:12px; padding:3px 14px; flex:0 0 auto;
-  background:var(--panel); border-top:1px solid var(--hair);
+  display:flex; align-items:center; gap:12px; padding:3px 10px; flex:0 0 auto;
+  background:var(--well); border-top:1px solid var(--hair);
 }
 .history{
   list-style:none; margin:0; padding:0; display:flex; align-items:center; gap:3px;

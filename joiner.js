@@ -712,7 +712,6 @@ function el(tag, className, text) {
    used, and the angle that shows shelves once the fronts are hidden. */
 
 const RECEDE = Math.cos(Math.PI / 4) * 0.5;
-const VIEW = [-RECEDE, -RECEDE, -1];
 
 const FACES = [
   [[0, 1, 2, 3], [0, 0, -1], 0.55],
@@ -734,7 +733,20 @@ const TONE = {
   front: '#4A6076',
 };
 
-const facing = FACES.filter(([, n]) => n[0] * VIEW[0] + n[1] * VIEW[1] + n[2] * VIEW[2] < 0);
+/* Which faces of a box the eye can see. Worked out **per frame** from the
+ * camera, because it changes the moment you turn the view: this was a `const`
+ * filtered once against the fixed oblique, so after an orbit every box was
+ * still drawn with its front, top and right faces — the three that face you
+ * only in the view the page opens in. Turn to the back and you were looking at
+ * the front of every panel, which reads as a board floating loose beside the
+ * carcass. The desktop renderer always asked per paint; this now agrees.
+ *
+ * A face is visible when its outward normal points toward the eye. */
+function facing() {
+  const toward = basis()[2];
+  return FACES.filter(([, n]) =>
+    n[0] * toward[0] + n[1] * toward[1] + n[2] * toward[2] > 0);
+}
 
 /* The camera says which way we are facing; this turns that into pixels. Screen
  * y grows downward, which is a fact about canvases and not about the view — the
@@ -828,7 +840,7 @@ function paint(width, height, ratio) {
     const under = hovering === box.id && !box.selected;
     ctx.lineWidth = box.selected ? 2 : (under ? 1.4 : 0.8);
     ctx.strokeStyle = box.selected ? TONE.now : (under ? TONE.good : '#26333E');
-    for (const [indices, , lighting] of facing) {
+    for (const [indices, , lighting] of facing()) {
       ctx.fillStyle = shade(base, lighting * (under ? 1.25 : 1));
       ctx.beginPath();
       indices.forEach((i, k) => {
@@ -861,7 +873,7 @@ function paint(width, height, ratio) {
     ctx.strokeStyle = 'rgba(232,163,61,.82)';
     ctx.lineWidth = 1.6;
     ctx.setLineDash([6, 4]);
-    for (const [indices] of facing) {
+    for (const [indices] of facing()) {
       ctx.beginPath();
       indices.forEach((i, k) => {
         const [x, y] = corners[i];
@@ -901,7 +913,7 @@ function boxAt(x, y) {
   // nearest first, the reverse of the painting order
   for (let i = hits.length - 1; i >= 0; i--) {
     const [box, corners] = hits[i];
-    for (const [indices] of facing) {
+    for (const [indices] of facing()) {
       if (inside(x, y, indices.map((k) => corners[k]))) return box;
     }
   }
@@ -1134,7 +1146,10 @@ function wire() {
     const dx = event.clientX - navigating.x, dy = event.clientY - navigating.y;
     navigating.x = event.clientX; navigating.y = event.clientY;
     if (navigating.kind === 'orbit') {
-      send({ name: 'orbit', value: { yaw: dx * 0.5, pitch: dy * 0.5 } });
+      // Drag right, the cabinet turns to bring its right side toward you —
+      // the model follows the hand rather than the camera swinging the other
+      // way around it. Horizontal was the wrong way round; vertical was not.
+      send({ name: 'orbit', value: { yaw: -dx * 0.5, pitch: dy * 0.5 } });
     } else {
       const box = canvas.getBoundingClientRect();
       send({ name: 'pan_view', value: { x: dx / box.width, y: -dy / box.height } });
