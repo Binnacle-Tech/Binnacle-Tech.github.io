@@ -103,6 +103,7 @@ _session
   $('boot').hidden = true;
   $('app').hidden = false;
   wire();
+  fillCutHead(toJs(session.cut_list_columns()));
   draw(toJs(session.screen()));
 }
 
@@ -120,7 +121,7 @@ const FILE_ACTIONS = {
     return 'Downloaded cabinet.joiner';
   },
   export_cut_list: () => {
-    download('cut-list.csv', cutListCsv(), 'text/csv');
+    download('cut-list.csv', session.cut_list_csv(), 'text/csv');
     return 'Downloaded cut-list.csv';
   },
   open: () => { pickFile(); return ''; },
@@ -145,11 +146,15 @@ function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function cutListCsv() {
-  const head = ['Part', 'Role', 'Qty', 'Length', 'Width', 'Thick', 'Material', 'Grain'];
-  const cell = (v) => (/[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v);
-  return [head, ...screen.cut_list.map((r) => [r.label, r.role, r.qty, r.length,
-    r.width, r.thickness, r.material, r.grain])].map((r) => r.map(cell).join(',')).join('\n');
+/* The cut list's headings come from the same tuple the file's header does,
+   so a column added there arrives here without anyone remembering to. */
+function fillCutHead(names) {
+  const row = document.querySelector('#cut thead tr');
+  row.replaceChildren(...names.map((name) => {
+    const cell = document.createElement('th');
+    cell.textContent = name;
+    return cell;
+  }));
 }
 
 function pickFile() {
@@ -188,6 +193,18 @@ function draw(next) {
   }
 }
 
+/* What each pane was last drawn from, so an unchanged one is left alone.
+ * Compared by value rather than by guessing which actions matter: the frame is
+ * data, and equal data is equal. */
+const drawn = {};
+
+function changed(what, value) {
+  const now = JSON.stringify(value);
+  if (drawn[what] === now) return false;
+  drawn[what] = now;
+  return true;
+}
+
 function drawFrame(next) {
   screen = next;
   window.__frame = next;   // for web/check.py to look at
@@ -196,17 +213,20 @@ function drawFrame(next) {
   // the tab is running, which is the thing a cached copy gets wrong
   const version = $('version');
   if (version) version.textContent = screen.version ? 'v' + screen.version : '';
-  drawMenubar(screen.menus || []);
+  drawMenubar(screen.menus || [], screen.menus_shape || '');
   $('fronts').checked = screen.show_fronts;
   drawFields(screen.fields);
   drawTree(screen.tree);
-  drawParts(screen.parts);
-  drawCut(screen.cut_list);
+  // A camera move produces a whole frame, because a frame is the whole answer
+  // — but it cannot have changed the item list or the cut list, and rebuilding
+  // that DOM on every pointermove of an orbit is work nobody sees.
+  if (changed('parts', screen.parts)) drawParts(screen.parts);
+  if (changed('cut', screen.cut_list)) drawCut(screen.cut_list);
   drawDetail(screen.detail);
   drawStatus(screen.status);
   drawCommand($('undo'), screen.undo);
   drawCommand($('redo'), screen.redo);
-  drawHistory(screen.history || []);
+  if (changed('history', screen.history || [])) drawHistory(screen.history || []);
   drawNotice(screen.notice);
   drawRail(screen);
   resizeScene();
@@ -223,10 +243,9 @@ function usable(item) {
   return !!(item.enabled && (item.action || item.kind === 'submenu'));
 }
 
-function drawMenubar(menus) {
+function drawMenubar(menus, shape) {
   const host = $('menubar');
   if (!host) return;
-  const shape = menus.map((m) => m.label + ':' + m.items.map((i) => i.label).join('|')).join(';');
   if (host.dataset.shape === shape) { syncMenubar(menus); return; }
   host.innerHTML = '';
   for (const described of menus) {
@@ -266,7 +285,7 @@ function syncMenubar(menus) {
       const row = rows[i++];
       if (!row) break;
       row.className = 'row ' + (usable(item) ? 'item' : 'disabled');
-      if (item.why && !item.enabled) row.title = item.why;
+      row.title = (!item.enabled && item.why) || item.note || '';
       const tick = row.querySelector('.tick');
       if (tick) tick.textContent = item.checked ? '✓' : ' ';
       for (const child of item.items || []) {
@@ -603,8 +622,9 @@ function drawCut(rows) {
   body.innerHTML = '';
   for (const row of rows) {
     const tr = document.createElement('tr');
-    for (const value of [row.label, row.role, row.qty, row.length, row.width,
-                         row.thickness, row.material, row.grain]) {
+    // the row's own cells, in the order its columns are in — decided in the
+    // view layer beside the column names, so a ninth column arrives in both
+    for (const value of row.cells) {
       tr.append(el('td', '', value));
     }
     body.append(tr);
@@ -723,39 +743,52 @@ function el(tag, className, text) {
 
 const RECEDE = Math.cos(Math.PI / 4) * 0.5;
 
-const FACES = [
-  [[0, 1, 2, 3], [0, 0, -1], 0.55],
-  [[4, 5, 6, 7], [0, 0, 1], 1.00],
-  [[0, 1, 5, 4], [0, -1, 0], 0.72],
-  [[3, 2, 6, 7], [0, 1, 0], 0.88],
-  [[0, 3, 7, 4], [-1, 0, 0], 0.66],
-  [[1, 2, 6, 5], [1, 0, 0], 0.80],
-];
-const CORNERS = [
+/* The faces of a box and its corners arrive **on the frame**. They used to be
+ * a table here and another in the desktop renderer, and this copy filtered
+ * itself once at load against the view the page opens in — so after an orbit
+ * every box was still drawn with its front, top and right faces, which reads
+ * as a board floating loose beside the carcass and was reported three times as
+ * one. Which faces the eye can see is a fact about a box and a camera, and it
+ * is decided in the view layer where both front ends read the same answer. */
+function solid() {
+  const given = (screen && screen.solid) || {};
+  return {
+    corners: given.corners && given.corners.length ? given.corners : CORNERS_FALLBACK,
+    faces: given.faces || [],
+  };
+}
+
+/* Only for a frame that has not arrived yet. */
+const CORNERS_FALLBACK = [
   [0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0],
   [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1],
 ];
 
-const TONE = {
-  now: '#E8A33D',
-  good: '#2E6F6A',
-  held: '#33465A',
-  front: '#4A6076',
-};
-
-/* Which faces of a box the eye can see. Worked out **per frame** from the
- * camera, because it changes the moment you turn the view: this was a `const`
- * filtered once against the fixed oblique, so after an orbit every box was
- * still drawn with its front, top and right faces — the three that face you
- * only in the view the page opens in. Turn to the back and you were looking at
- * the front of every panel, which reads as a board floating loose beside the
- * carcass. The desktop renderer always asked per paint; this now agrees.
+/* Meaning to colour, read from the tokens the page already loaded rather than
+ * written out again here. A canvas cannot use a CSS variable directly, so it
+ * asks for the computed value once and remembers it — which also means a
+ * changed token reaches the drawing without anybody editing this file.
  *
- * A face is visible when its outward normal points toward the eye. */
-function facing() {
-  const toward = basis()[2];
-  return FACES.filter(([, n]) =>
-    n[0] * toward[0] + n[1] * toward[1] + n[2] * toward[2] > 0);
+ * `held` and `front` are the two the house has no name for: a lit panel in a
+ * projection is not a surface the token set describes, and inventing house
+ * tokens for them would be worse than owning them here. */
+const PANEL_LIT = '#33465A';
+const PANEL_FRONT = '#4A6076';
+let TONE = null;
+
+function tones() {
+  if (TONE) return TONE;
+  const has = getComputedStyle(document.documentElement);
+  const token = (name, fallback) =>
+    (has.getPropertyValue(name) || '').trim() || fallback;
+  TONE = {
+    now: token('--amber', '#E8A33D'),
+    good: token('--cyan-dim', '#2E7E77'),
+    line: token('--line', '#26333E'),
+    held: PANEL_LIT,
+    front: PANEL_FRONT,
+  };
+  return TONE;
 }
 
 /* The camera says which way we are facing; this turns that into pixels. Screen
@@ -771,8 +804,12 @@ function basis() {
   return [[ca, 0, -sa], [-sa * sb, cb, -ca * sb], [sa * cb, sb, ca * cb]];
 }
 
+/* The basis for this frame. Recomputed per *point* before — sixteen times a
+ * box, four trig calls each — and it cannot change while one frame is drawn. */
+let frameBasis = null;
+
 function project(x, y, z) {
-  const [ex, ey] = basis();
+  const [ex, ey] = frameBasis || basis();
   return [x * ex[0] + y * ex[1] + z * ex[2],
           -(x * ey[0] + y * ey[1] + z * ey[2])];
 }
@@ -788,14 +825,23 @@ function resizeScene() {
   const canvas = $('scene');
   const ratio = window.devicePixelRatio || 1;
   const box = canvas.getBoundingClientRect();
-  canvas.width = Math.max(1, Math.round(box.width * ratio));
-  canvas.height = Math.max(1, Math.round(box.height * ratio));
+  const width = Math.max(1, Math.round(box.width * ratio));
+  const height = Math.max(1, Math.round(box.height * ratio));
+  // Assigning width or height drops and reallocates the backing store, even
+  // when the number is the same. This runs on every frame and on every hover
+  // move, so it was doing that dozens of times a second to end up with the
+  // canvas it already had.
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
   paint(box.width, box.height, ratio);
 }
 
 function paint(width, height, ratio) {
   const canvas = $('scene');
   const ctx = canvas.getContext('2d');
+  frameBasis = basis();          // one camera for the whole frame
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, width, height);
   hits = [];
@@ -837,20 +883,22 @@ function paint(width, height, ratio) {
 
   const mark = screen && screen.opening;
 
+  const shape = solid();
+  const paint = tones();
   for (const { box, lo, hi } of boxes) {
-    const corners = CORNERS.map(([cx, cy, cz]) =>
+    const corners = shape.corners.map(([cx, cy, cz]) =>
       at(cx ? hi[0] : lo[0], cy ? hi[1] : lo[1], cz ? hi[2] : lo[2]));
     hits.push([box, corners]);
 
-    const base = box.tone === 'now' ? TONE.now
-      : box.tone === 'good' ? TONE.good
-      : box.is_front ? TONE.front : TONE.held;
+    const base = box.tone === 'now' ? paint.now
+      : box.tone === 'good' ? paint.good
+      : box.is_front ? paint.front : paint.held;
 
     // hover is its own state: brighter than held, quieter than the selection
     const under = hovering === box.id && !box.selected;
     ctx.lineWidth = box.selected ? 2 : (under ? 1.4 : 0.8);
-    ctx.strokeStyle = box.selected ? TONE.now : (under ? TONE.good : '#26333E');
-    for (const [indices, , lighting] of facing()) {
+    ctx.strokeStyle = box.selected ? paint.now : (under ? paint.good : paint.line);
+    for (const [indices, lighting] of shape.faces) {
       ctx.fillStyle = shade(base, lighting * (under ? 1.25 : 1));
       ctx.beginPath();
       indices.forEach((i, k) => {
@@ -876,14 +924,14 @@ function paint(width, height, ratio) {
   if (mark) {
     const lo = mark.lo.map((v) => v / 1e6);
     const hi = mark.hi.map((v) => v / 1e6);
-    const corners = CORNERS.map(([cx, cy, cz]) =>
+    const corners = shape.corners.map(([cx, cy, cz]) =>
       at(cx ? hi[0] : lo[0], cy ? hi[1] : lo[1], cz ? hi[2] : lo[2]));
     ctx.save();
     ctx.fillStyle = 'rgba(232,163,61,.18)';
     ctx.strokeStyle = 'rgba(232,163,61,.82)';
     ctx.lineWidth = 1.6;
     ctx.setLineDash([6, 4]);
-    for (const [indices] of facing()) {
+    for (const [indices] of shape.faces) {
       ctx.beginPath();
       indices.forEach((i, k) => {
         const [x, y] = corners[i];
@@ -897,33 +945,28 @@ function paint(width, height, ratio) {
   }
 }
 
-/* Screen back to cabinet coordinates, on the plane at depth z. A projection
- * loses a dimension and cannot be undone without being told which — and here
- * it can be, because a division slides along one axis inside a panel whose
- * depth is already known. Millimetres out, as the projection works in. */
-function unproject(x, y, z) {
-  // Only the two axes the screen carries can be recovered; the third is given.
-  // Solved rather than inverted by hand, so it holds for any camera.
-  const [ex, ey] = basis();
-  const sx = (x - view.offX) / view.scale - z * ex[2];
-  const sy = (y - view.offY) / view.scale + z * ey[2];
-  const det = ex[0] * -ey[1] - ex[1] * -ey[0];
-  if (Math.abs(det) < 1e-9) return [0, 0];
-  return [(sx * -ey[1] - ex[1] * sy) / det, (ex[0] * sy - sx * -ey[0]) / det];
+/* The pointer with this canvas's own zoom and pan taken off — which is all a
+ * renderer knows. Turning that into cabinet coordinates needs the camera, and
+ * the camera belongs to the view layer, which inverts it there for both front
+ * ends. This page used to solve it here and answer [0, 0] in Left and Right,
+ * where the two screen axes carry the same model axis: the drag snapped to the
+ * origin instead of saying it could not tell. */
+function onPlane(x, y, z) {
+  return { x: (x - view.offX) / view.scale, y: -(y - view.offY) / view.scale, z };
 }
 
-/* Where the pointer is along the axis this division slides on, in nanometres. */
+/* The plane through the middle of this box. Which axis the pointer is read
+ * along is the drag's own business, and the drag is in the view layer. */
 function alongAxis(box, x, y) {
-  const midZ = (box.lo[2] + box.hi[2]) / 2e6;
-  const [cx, cy] = unproject(x, y, midZ);
-  return Math.round((box.axis === 'Vertical' ? cx : cy) * 1e6);
+  return onPlane(x, y, (box.lo[2] + box.hi[2]) / 2e6);
 }
 
 function boxAt(x, y) {
   // nearest first, the reverse of the painting order
+  const shape = solid();
   for (let i = hits.length - 1; i >= 0; i--) {
     const [box, corners] = hits[i];
-    for (const [indices] of facing()) {
+    for (const [indices] of shape.faces) {
       if (inside(x, y, indices.map((k) => corners[k]))) return box;
     }
   }

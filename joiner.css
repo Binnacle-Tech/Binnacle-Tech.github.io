@@ -24,15 +24,17 @@
    tokens themselves. */
 
 :root{
-  --ink:#0E1419; --panel:#151E27; --control:#1B2731; --well:#101922;
-  --amber:#E8A33D; --cyan:#4FD1C5; --neutral:#8FA0AE; --danger:#E06C5A;
-  --text:#E6EDF3; --muted:#9FB0BE; --muted-2:#7E8F9F;
-  --hair:rgba(143,160,174,.18);
-  --dur:.15s; --ease:cubic-bezier(.2,.7,.3,1);
-  --mono:'IBM Plex Mono',ui-monospace,monospace;
-  --ui:'Inter',system-ui,-apple-system,sans-serif;
-  --display:'Space Grotesk','Inter',system-ui,sans-serif;
+  /* What is genuinely Joiner's, and no house token covers.
+
+     Everything else — the surfaces, the accent contract, the text ramp, the
+     type roles — comes from binnacle-tokens.css, which is generated from the
+     standard's own file. This page used to carry its own copy of all of it,
+     and the copy had drifted: --text read #E6EDF3 against the house #E7EEF4,
+     and --muted #9FB0BE against #93A4B2. Nobody could have seen that by eye,
+     which is the argument for not keeping a second copy. */
+  --hair:rgba(143,160,174,.18);   /* a translucent rule; the house line is solid */
 }
+
 
 *{box-sizing:border-box}
 /* An explicit display beats the hidden attribute, which is how the boot screen
@@ -41,17 +43,17 @@
 html,body{height:100%}
 body{
   margin:0; background:var(--ink); color:var(--text);
-  font-family:var(--ui); font-size:13.5px; line-height:1.5;
+  font-family:var(--font-ui); font-size:13.5px; line-height:1.5;
   -webkit-font-smoothing:antialiased;
 }
-.mono{font-family:var(--mono)}
+.mono{font-family:var(--font-mono)}
 
 /* ---- boot ---------------------------------------------------------------- */
 #boot{position:fixed; inset:0; display:grid; place-items:center; background:var(--ink); z-index:50}
 .boot-inner{text-align:center; width:min(360px,80vw)}
-.boot-mark{font-family:var(--display); font-size:44px; font-weight:600; letter-spacing:-.02em}
+.boot-mark{font-family:var(--font-disp); font-size:44px; font-weight:600; letter-spacing:-.02em}
 .boot-mark span{color:var(--amber)}
-.boot-note{font-family:var(--mono); font-size:11px; letter-spacing:.18em;
+.boot-note{font-family:var(--font-mono); font-size:11px; letter-spacing:.18em;
   text-transform:uppercase; color:var(--muted-2); margin:14px 0 18px}
 .boot-bar{height:2px; background:var(--hair); border-radius:2px; overflow:hidden}
 .boot-bar span{display:block; height:100%; width:0; background:var(--amber);
@@ -71,7 +73,7 @@ body{
    TENSIONER. SIGILGEN. — this is that rule, not a local invention. */
 .menubar .brand{
   display:flex; align-items:center; margin-right:14px;
-  font-family:var(--display); font-weight:700; font-size:19px;
+  font-family:var(--font-disp); font-weight:700; font-size:19px;
   text-transform:uppercase; letter-spacing:-.01em;
 }
 /* the version, at the far end of the bar: there to answer one question —
@@ -104,22 +106,22 @@ body{
   display:flex; align-items:center; gap:10px; padding:6px 14px;
   background:var(--panel); border-bottom:1px solid var(--hair); flex:0 0 auto;
 }
-.brand{font-family:var(--display); font-weight:600; font-size:15px; margin-right:8px}
+.brand{font-family:var(--font-disp); font-weight:600; font-size:15px; margin-right:8px}
 .brand .dot{color:var(--amber)}
 .bar-gap{flex:1}
 /* The unit is a control, not a label: clicking it moves to the next one.
    It has to look pressable, or nobody will press it. */
 button.unit{
-  font:inherit; font-family:var(--mono); font-size:11px; color:var(--muted-2);
+  font:inherit; font-family:var(--font-mono); font-size:11px; color:var(--muted-2);
   letter-spacing:.14em; text-transform:uppercase; cursor:pointer;
-  background:var(--control); border:1px solid var(--hair); border-radius:7px;
+  background:var(--panel-2); border:1px solid var(--hair); border-radius:7px;
   padding:4px 9px; transition:color var(--dur) var(--ease), border-color var(--dur) var(--ease);
 }
 button.unit:hover{color:var(--text); border-color:var(--amber)}
 button.unit:focus-visible{outline:2px solid var(--amber); outline-offset:2px}
 
 button.cmd{
-  font:inherit; font-size:12.5px; color:var(--text); background:var(--control);
+  font:inherit; font-size:12.5px; color:var(--text); background:var(--panel-2);
   border:1px solid var(--hair); border-radius:7px; padding:5px 11px; cursor:pointer;
   transition:background var(--dur) var(--ease), border-color var(--dur) var(--ease);
   max-width:22ch; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
@@ -172,19 +174,19 @@ button.cmd:focus-visible, .tree li:focus-visible, .parts li:focus-visible{
 .gutter-h::after{left:0; right:0; top:50%; height:1px; margin-top:-.5px}
 
 .pane-head{
-  font-family:var(--mono); font-size:10px; letter-spacing:.2em; text-transform:uppercase;
+  font-family:var(--font-mono); font-size:10px; letter-spacing:.2em; text-transform:uppercase;
   color:var(--muted-2); padding:9px 12px 7px; border-bottom:1px solid var(--hair);
   flex:0 0 auto;
 }
 .pane-head .idx{color:var(--amber); margin-right:7px}
 .pane-sub{
-  font-family:var(--mono); font-size:10px; letter-spacing:.2em; text-transform:uppercase;
+  font-family:var(--font-mono); font-size:10px; letter-spacing:.2em; text-transform:uppercase;
   color:var(--muted-2); padding:12px 12px 4px;
 }
 
 /* A position typed straight at the preview, where the drag was. */
 input.typed{
-  position:fixed; z-index:40; width:120px; font-family:var(--mono); font-size:12.5px;
+  position:fixed; z-index:40; width:120px; font-family:var(--font-mono); font-size:12.5px;
   color:var(--text); background:var(--panel); border:1px solid var(--amber);
   border-radius:7px; padding:5px 8px; box-shadow:0 10px 26px rgba(0,0,0,.5);
 }
@@ -198,40 +200,40 @@ input.typed:focus{outline:none}
 }
 .parts li{display:grid; grid-template-columns:minmax(0,1fr) auto; row-gap:0}
 .parts li > span{overflow:hidden; text-overflow:ellipsis}
-.tree li:hover,.parts li:hover{background:var(--control)}
+.tree li:hover,.parts li:hover{background:var(--panel-2)}
 .tree li[data-selected="1"],.parts li[data-selected="1"]{
-  background:var(--control); border-left-color:var(--amber);
+  background:var(--panel-2); border-left-color:var(--amber);
 }
 /* selected as well, but not the one in hand: about to be edited, not inspected */
-.tree li[data-also="1"]{background:var(--control); border-left-color:var(--cyan)}
-.tree .det{margin-left:auto; font-family:var(--mono); font-size:11.5px; color:var(--muted-2)}
-.parts .size{font-family:var(--mono); font-size:11.5px; color:var(--muted-2); text-align:right}
+.tree li[data-also="1"]{background:var(--panel-2); border-left-color:var(--cyan)}
+.tree .det{margin-left:auto; font-family:var(--font-mono); font-size:11.5px; color:var(--muted-2)}
+.parts .size{font-family:var(--font-mono); font-size:11.5px; color:var(--muted-2); text-align:right}
 .parts .role{grid-column:1; font-size:10.5px}
 .tree .kind-division{color:var(--muted)}
 /* The disclosure arrow. Always the same width, present or not, so labels line
    up down the column rather than shifting as zones gain and lose children. */
 .tree .twist{
-  flex:0 0 11px; width:11px; font-family:var(--mono); font-size:9px;
+  flex:0 0 11px; width:11px; font-family:var(--font-mono); font-size:9px;
   color:var(--muted-2); cursor:pointer; user-select:none; text-align:center;
 }
 .tree .twist:hover{color:var(--amber)}
 /* Renaming happens on the row, so the row must not move while it does. */
 .tree input.rename{
-  font:inherit; font-size:12.5px; color:var(--text); background:var(--control);
+  font:inherit; font-size:12.5px; color:var(--text); background:var(--panel-2);
   border:1px solid var(--amber); border-radius:5px; padding:0 5px; margin:-1px 0;
   min-width:0; flex:1 1 auto;
 }
 .tree input.rename:focus{outline:none}
 .tree li[data-collapsed="1"] > span:not(.twist){color:var(--muted)}
 .tree .front{
-  font-family:var(--mono); font-size:10px; letter-spacing:.12em; text-transform:uppercase;
+  font-family:var(--font-mono); font-size:10px; letter-spacing:.12em; text-transform:uppercase;
   color:var(--cyan);
 }
 /* a row that names a front nothing will cut says so, in the colour that means
    stop — and in words too, never colour alone */
 .tree li[data-tone="bad"] .front{color:var(--danger)}
 .tree li[data-tone="bad"]{border-left-color:var(--danger)}
-.parts .role{font-family:var(--mono); color:var(--muted-2)}
+.parts .role{font-family:var(--font-mono); color:var(--muted-2)}
 
 /* ---- preview ------------------------------------------------------------- */
 #scene{flex:1; min-height:0; width:100%; display:block}
@@ -247,8 +249,8 @@ input.typed:focus{outline:none}
 .field{display:grid; grid-template-columns:74px 1fr; align-items:center; gap:10px}
 .field label{color:var(--muted); font-size:12.5px}
 .field input[type=text],.field select{
-  font-family:var(--mono); font-size:12.5px; color:var(--text);
-  background:var(--control); border:1px solid var(--hair); border-radius:7px;
+  font-family:var(--font-mono); font-size:12.5px; color:var(--text);
+  background:var(--panel-2); border:1px solid var(--hair); border-radius:7px;
   padding:5px 9px; width:100%;
 }
 .field input[data-invalid="1"]{border-color:var(--danger)}
@@ -271,9 +273,9 @@ input.typed:focus{outline:none}
 }
 .history .step{
   flex:0 0 auto; width:22px; height:22px; display:grid; place-items:center;
-  font-family:var(--mono); font-size:13px; line-height:1; cursor:pointer;
+  font-family:var(--font-mono); font-size:13px; line-height:1; cursor:pointer;
   color:var(--muted-2); border:1px solid transparent; border-radius:6px;
-  background:var(--control); user-select:none;
+  background:var(--panel-2); user-select:none;
 }
 .history .step:hover{color:var(--text); border-color:var(--muted-2)}
 .history .step[data-current="1"]{color:var(--amber); border-color:var(--amber)}
@@ -296,7 +298,7 @@ input.typed:focus{outline:none}
 .status[data-tone="bad"]{border-left-color:var(--danger); color:var(--text)}
 .status[data-tone="now"]{border-left-color:var(--amber)}
 .status[data-tone="good"]{border-left-color:var(--cyan)}
-.status .glyph{font-family:var(--mono); margin-right:7px; color:inherit}
+.status .glyph{font-family:var(--font-mono); margin-right:7px; color:inherit}
 .status .fix{display:block; color:var(--muted-2); margin-top:3px}
 
 /* ---- cut list ------------------------------------------------------------ */
@@ -304,13 +306,13 @@ input.typed:focus{outline:none}
 table{border-collapse:collapse; width:100%; font-size:12.5px}
 th{
   position:sticky; top:0; background:var(--panel); text-align:left;
-  font-family:var(--mono); font-size:10px; letter-spacing:.16em; text-transform:uppercase;
+  font-family:var(--font-mono); font-size:10px; letter-spacing:.16em; text-transform:uppercase;
   color:var(--muted-2); font-weight:500; padding:8px 10px; border-bottom:1px solid var(--hair);
 }
 td{padding:5px 10px; border-bottom:1px solid var(--hair); color:var(--muted)}
-td:first-child{font-family:var(--mono); color:var(--text)}
-td:nth-child(n+4):nth-child(-n+6){font-family:var(--mono); color:var(--text)}
-tbody tr:hover td{background:var(--control)}
+td:first-child{font-family:var(--font-mono); color:var(--text)}
+td:nth-child(n+4):nth-child(-n+6){font-family:var(--font-mono); color:var(--text)}
+tbody tr:hover td{background:var(--panel-2)}
 
 /* ---- menus: the same rows at the cursor and along the top ---------------- */
 .menu{
@@ -322,14 +324,14 @@ tbody tr:hover td{background:var(--control)}
   padding:6px 10px; border-radius:6px; cursor:default; display:flex;
   align-items:center; gap:9px; font-size:12.5px; white-space:nowrap;
 }
-.menu .row.item:hover,.drop .row.item:hover{background:var(--control)}
+.menu .row.item:hover,.drop .row.item:hover{background:var(--panel-2)}
 .menu .row.heading,.drop .row.heading{
-  font-family:var(--mono); font-size:10px; letter-spacing:.16em; text-transform:uppercase;
+  font-family:var(--font-mono); font-size:10px; letter-spacing:.16em; text-transform:uppercase;
   color:var(--muted-2); cursor:default;
 }
 .menu .row.disabled,.drop .row.disabled{color:var(--muted-2); opacity:.6}
 .menu .sep,.drop .sep{height:1px; background:var(--hair); margin:5px 8px}
-.menu .tick,.drop .tick{font-family:var(--mono); width:1em; color:var(--cyan)}
+.menu .tick,.drop .tick{font-family:var(--font-mono); width:1em; color:var(--cyan)}
 .menu .arrow,.drop .arrow{margin-left:auto; color:var(--muted-2); padding-left:14px}
 .menu .row,.drop .row{position:relative}
 .menu .sub,.drop .sub{
@@ -352,7 +354,7 @@ tbody tr:hover td{background:var(--control)}
   box-shadow:0 24px 60px rgba(0,0,0,.6);
 }
 .notice-card h2{
-  font-family:var(--display); font-size:20px; font-weight:600; margin:0 0 10px;
+  font-family:var(--font-disp); font-size:20px; font-weight:600; margin:0 0 10px;
 }
 .notice-card p{margin:0 0 10px; color:var(--muted); font-size:13px}
 .notice-card .notice-lead{color:var(--text); margin-bottom:14px}
@@ -360,6 +362,6 @@ tbody tr:hover td{background:var(--control)}
   display:grid; grid-template-columns:auto 1fr; gap:5px 16px;
   margin:0 0 14px; font-size:12.5px; align-items:baseline;
 }
-.notice-facts dt{font-family:var(--mono); color:var(--muted-2); white-space:nowrap}
+.notice-facts dt{font-family:var(--font-mono); color:var(--muted-2); white-space:nowrap}
 .notice-facts dd{margin:0; color:var(--text)}
 .notice-card button{margin-top:8px}

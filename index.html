@@ -24,6 +24,9 @@
      offline.
      ============================================================ -->
 
+<!-- the house tokens, generated from the standard: every port reads the
+     same values, which is what makes them tokens -->
+<link href="binnacle-tokens.css" rel="stylesheet">
 <link href="joiner.css" rel="stylesheet">
 </head>
 
@@ -100,10 +103,9 @@
         <div class="pane-head"><span class="idx">14</span> CUT LIST</div>
         <div class="table-wrap">
           <table id="cut">
-            <thead><tr>
-              <th>Part</th><th>Role</th><th>Qty</th><th>Length</th>
-              <th>Width</th><th>Thick</th><th>Material</th><th>Grain</th>
-            </tr></thead>
+            <!-- filled from the cut list's own column tuple at boot, so the
+                 headings here cannot disagree with the exported file's -->
+            <thead><tr></tr></thead>
             <tbody></tbody>
           </table>
         </div>
