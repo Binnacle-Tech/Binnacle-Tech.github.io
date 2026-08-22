@@ -506,6 +506,16 @@ function drawNotice(notice) {
   host.innerHTML = '';
   const card = el('div', 'notice-card');
   card.append(el('h2', '', notice.title));
+  if (notice.lead) card.append(el('p', 'notice-lead', notice.lead));
+  // facts with their names beside them, read the same way as the properties
+  // panel — nothing to pick out of a sentence
+  if ((notice.rows || []).length) {
+    const facts = el('dl', 'notice-facts');
+    for (const [name, value] of notice.rows) {
+      facts.append(el('dt', '', name), el('dd', '', value));
+    }
+    card.append(facts);
+  }
   for (const line of notice.lines || []) card.append(el('p', '', line));
   const close = el('button', 'cmd', 'Close');
   close.onclick = () => send({ name: 'dismiss_notice' });

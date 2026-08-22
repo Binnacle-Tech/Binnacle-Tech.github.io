@@ -355,4 +355,11 @@ tbody tr:hover td{background:var(--control)}
   font-family:var(--display); font-size:20px; font-weight:600; margin:0 0 10px;
 }
 .notice-card p{margin:0 0 10px; color:var(--muted); font-size:13px}
+.notice-card .notice-lead{color:var(--text); margin-bottom:14px}
+.notice-facts{
+  display:grid; grid-template-columns:auto 1fr; gap:5px 16px;
+  margin:0 0 14px; font-size:12.5px; align-items:baseline;
+}
+.notice-facts dt{font-family:var(--mono); color:var(--muted-2); white-space:nowrap}
+.notice-facts dd{margin:0; color:var(--text)}
 .notice-card button{margin-top:8px}
