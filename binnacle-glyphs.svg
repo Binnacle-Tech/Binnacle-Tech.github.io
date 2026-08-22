@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Binnacle glyphs. State icons: the non colour channel that carries
+     state. Load once per page, then reference:
+       <svg class="gl"><use href="#gl-done" xlink:href="#gl-done"/></svg>
+     Colour comes from currentColor, so the active theme and vision
+     profile apply automatically. -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true" focusable="false">
+  <!-- open diagonal check -->
+  <symbol id="gl-done" viewBox="0 0 24 24"><path d="M4 12.5 L9.5 18 L20 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <!-- solid right pointing triangle -->
+  <symbol id="gl-running" viewBox="0 0 24 24"><path d="M7 4.8 L19 12 L7 19.2 Z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  <!-- two vertical bars, paused or queued -->
+  <symbol id="gl-held" viewBox="0 0 24 24"><rect x="7.5" y="5" width="3.4" height="14" rx="1.4" fill="currentColor"/><rect x="13.1" y="5" width="3.4" height="14" rx="1.4" fill="currentColor"/></symbol>
+  <!-- crossing diagonals -->
+  <symbol id="gl-failed" viewBox="0 0 24 24"><path d="M6 6 L18 18 M18 6 L6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <!-- hollow segmented ring, waiting -->
+  <symbol id="gl-queued" viewBox="0 0 24 24"><path d="M12 4.5 A7.5 7.5 0 0 1 17.3 6.7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M19.5 12 A7.5 7.5 0 0 1 17.3 17.3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M12 19.5 A7.5 7.5 0 0 1 6.7 17.3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M4.5 12 A7.5 7.5 0 0 1 6.7 6.7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <!-- up triangle with bang -->
+  <symbol id="gl-warning" viewBox="0 0 24 24"><path d="M12 4.2 L21 19.4 L3 19.4 Z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/><path d="M12 10 L12 14.2" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><circle cx="12" cy="16.9" r="1.15" fill="currentColor"/></symbol>
+  <!-- closed padlock, encrypted -->
+  <symbol id="gl-locked" viewBox="0 0 24 24"><rect x="4.8" y="10.6" width="14.4" height="9.2" rx="2.1" fill="none" stroke="currentColor" stroke-width="2.1"/><path d="M8.4 10.6 L8.4 7.9 A3.6 3.6 0 0 1 15.6 7.9 L15.6 10.6" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></symbol>
+  <!-- open shackle -->
+  <symbol id="gl-unlocked" viewBox="0 0 24 24"><rect x="4.8" y="10.6" width="14.4" height="9.2" rx="2.1" fill="none" stroke="currentColor" stroke-width="2.1"/><path d="M8.4 10.6 L8.4 7.9 A3.6 3.6 0 0 1 15.6 7.3" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></symbol>
+  <!-- segmented spine, the signature mark -->
+  <symbol id="gl-chapter" viewBox="0 0 24 24"><rect x="2.6" y="8.5" width="4.2" height="7" rx="1.2" fill="currentColor" opacity="0.55"/><rect x="8.2" y="6" width="4.2" height="12" rx="1.2" fill="currentColor"/><rect x="13.8" y="9.5" width="4.2" height="5" rx="1.2" fill="currentColor" opacity="0.55"/><rect x="19.4" y="7.5" width="2.2" height="9" rx="1.1" fill="currentColor" opacity="0.35"/></symbol>
+  <!-- magnifier, probe or detect -->
+  <symbol id="gl-found" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.2" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15.4 15.4 L20 20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <!-- arrow leaving the frame, links out -->
+  <symbol id="gl-external" viewBox="0 0 24 24"><path d="M13.4 4.6 L19.4 4.6 L19.4 10.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.4 4.6 L11 13" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M17 14.2 L17 18.4 A1.8 1.8 0 0 1 15.2 20.2 L5.8 20.2 A1.8 1.8 0 0 1 4 18.4 L4 9 A1.8 1.8 0 0 1 5.8 7.2 L10 7.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <!-- ==== shared UI + media glyphs (promoted from the Manifest port, v1.4) ==== -->
+  <!-- single chevron, back -->
+  <symbol id="gl-chevron-left" viewBox="0 0 24 24"><path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <!-- single chevron, disclose -->
+  <symbol id="gl-chevron-down" viewBox="0 0 24 24"><path d="M6 9.5 L12 15.5 L18 9.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <!-- double chevron, previous -->
+  <symbol id="gl-chapter-prev" viewBox="0 0 24 24"><path d="M13 6 L7 12 L13 18 M19 6 L13 12 L19 18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <!-- double chevron, next -->
+  <symbol id="gl-chapter-next" viewBox="0 0 24 24"><path d="M11 6 L17 12 L11 18 M5 6 L11 12 L5 18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <!-- notched ribbon, bookmark -->
+  <symbol id="gl-bookmark" viewBox="0 0 24 24"><path d="M7 4 L17 4 L17 20 L12 16 L7 20 Z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/></symbol>
+  <!-- pencil, annotate -->
+  <symbol id="gl-annotate" viewBox="0 0 24 24"><path d="M4 20 L5 16 L16 5 L19 8 L8 19 Z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/><path d="M14 7 L17 10" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></symbol>
+  <!-- solid disc, record -->
+  <symbol id="gl-record" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" fill="currentColor"/></symbol>
+  <!-- three rules, a list -->
+  <symbol id="gl-list" viewBox="0 0 24 24"><path d="M5 7 L19 7 M5 12 L19 12 M5 17 L19 17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></symbol>
+  <!-- ==== health, activity & sync glyphs (promoted from the NOOP port, v1.5) — fleet-general for
+       any health/fitness/wearable project, so they live in the core sheet, not a project extension ==== -->
+  <!-- sync: two circling arrows -->
+  <symbol id="gl-sync" viewBox="0 0 24 24"><path d="M4.9 10.2 A7.4 7.4 0 0 1 18.0 8.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M18.6 4.6 L18.0 8.4 L14.2 7.9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.1 13.8 A7.4 7.4 0 0 1 6.0 15.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M5.4 19.4 L6.0 15.6 L9.8 16.1" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <!-- charge / energy: open lightning bolt -->
+  <symbol id="gl-charge" viewBox="0 0 24 24"><path d="M13.2 3.6 L6.8 13.2 L11.4 13.2 L10.2 20.4 L17.2 10.6 L12.4 10.6 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <!-- effort / exertion: double chevron up -->
+  <symbol id="gl-effort" viewBox="0 0 24 24"><path d="M6 18.2 L12 13.2 L18 18.2 M6 11.4 L12 6.4 L18 11.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <!-- rest / sleep: crescent -->
+  <symbol id="gl-rest" viewBox="0 0 24 24"><path d="M14.6 4.4 A8.1 8.1 0 1 0 19.8 15.0 A6.6 6.6 0 0 1 14.6 4.4 Z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/></symbol>
+  <!-- stress / load: seismic spike trace -->
+  <symbol id="gl-stress" viewBox="0 0 24 24"><path d="M3 13.4 L7.6 13.4 L10 6.8 L13.6 17.8 L15.6 11.2 L21 11.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <!-- heart rate: open heart -->
+  <symbol id="gl-hr" viewBox="0 0 24 24"><path d="M12 19.4 C8.3 16.3 4.4 13.1 4.4 9.3 A4 4 0 0 1 12 7.2 A4 4 0 0 1 19.6 9.3 C19.6 13.1 15.7 16.3 12 19.4 Z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/></symbol>
+  <!-- HRV: uneven interval ticks -->
+  <symbol id="gl-hrv" viewBox="0 0 24 24"><path d="M5.4 8 V16 M10.2 8 V16 M18.6 8 V16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <!-- blood oxygen: open droplet -->
+  <symbol id="gl-spo2" viewBox="0 0 24 24"><path d="M12 4.4 C9.1 8.2 6.8 11.1 6.8 14.0 A5.2 5.2 0 0 0 17.2 14.0 C17.2 11.1 14.9 8.2 12 4.4 Z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/></symbol>
+  <!-- respiration: two breath waves -->
+  <symbol id="gl-resp" viewBox="0 0 24 24"><path d="M4 9.4 C7 7.4 9 11.4 12 9.4 C15 7.4 17 11.4 20 9.4 M4 15 C7 13 9 17 12 15 C15 13 17 17 20 15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></symbol>
+  <!-- steps: ascending dot path -->
+  <symbol id="gl-steps" viewBox="0 0 24 24"><circle cx="6" cy="17.4" r="1.9" fill="currentColor"/><circle cx="12" cy="11.8" r="1.9" fill="currentColor"/><circle cx="18" cy="6.2" r="1.9" fill="currentColor"/></symbol>
+  <!-- active energy: open flame with inner notch -->
+  <symbol id="gl-kcal" viewBox="0 0 24 24"><path d="M12 4.4 C14.9 7.6 17 10.2 17 13.4 A5 5 0 0 1 7 13.4 C7 11.5 7.9 9.9 9.3 8.2 C9.7 9.6 10.5 10.5 11.5 11 C11.1 8.8 11.4 6.6 12 4.4 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <!-- workout: dumbbell -->
+  <symbol id="gl-workout" viewBox="0 0 24 24"><path d="M9.4 12 L14.6 12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><rect x="4.4" y="7.9" width="3.8" height="8.2" rx="1.2" fill="currentColor"/><rect x="15.8" y="7.9" width="3.8" height="8.2" rx="1.2" fill="currentColor"/></symbol>
+  <!-- wearable band: capsule with sensor tick -->
+  <symbol id="gl-strap" viewBox="0 0 24 24"><rect x="7.2" y="3.6" width="9.6" height="16.8" rx="4.8" fill="none" stroke="currentColor" stroke-width="2.1"/><path d="M9.6 12 L14.4 12" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></symbol>
+  <!-- ==== library / media glyphs (folded from the Manifest port, v1.5) ==== -->
+  <!-- braced crate, an item still in the hold (e.g. an unstarted title) -->
+  <symbol id="gl-crate" viewBox="0 0 24 24"><path d="M4.5 7 L19.5 7 L19.5 18 L4.5 18 Z M4.5 7 L19.5 18 M19.5 7 L4.5 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <!-- ==== view glyphs (folded from the Joiner port, v1.6) ==== -->
+  <!-- open eye: this is being shown -->
+  <symbol id="gl-shown" viewBox="0 0 24 24"><path d="M2.6 12 C6 6.9 9.1 5.2 12 5.2 C14.9 5.2 18 6.9 21.4 12 C18 17.1 14.9 18.8 12 18.8 C9.1 18.8 6 17.1 2.6 12 Z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.9" fill="none" stroke="currentColor" stroke-width="2.1"/></symbol>
+  <!-- the same eye, struck through: kept out of the view, not taken away -->
+  <symbol id="gl-hidden" viewBox="0 0 24 24"><path d="M2.6 12 C6 6.9 9.1 5.2 12 5.2 C14.9 5.2 18 6.9 21.4 12 C18 17.1 14.9 18.8 12 18.8 C9.1 18.8 6 17.1 2.6 12 Z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.9" fill="none" stroke="currentColor" stroke-width="2.1"/><path d="M4.4 19.6 L19.6 4.4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <!-- ==== history glyphs (folded from the Joiner port, v1.7) ====
+       What happened to a thing, for a timeline of steps. Drawn to read at
+       11px in a dense row, which is where they are used. -->
+  <!-- the beginning: a bar the run starts from -->
+  <symbol id="gl-opened" viewBox="0 0 24 24"><path d="M5 5 L5 19" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="13.6" cy="12" r="3.4" fill="none" stroke="currentColor" stroke-width="2.1"/></symbol>
+  <!-- something arrived -->
+  <symbol id="gl-added" viewBox="0 0 24 24"><path d="M12 5.4 L12 18.6 M5.4 12 L18.6 12" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <!-- something went -->
+  <symbol id="gl-removed" viewBox="0 0 24 24"><path d="M5.4 12 L18.6 12" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <!-- something changed place: two heads, one line -->
+  <symbol id="gl-moved" viewBox="0 0 24 24"><path d="M4.4 12 L19.6 12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M8 8.4 L4.4 12 L8 15.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 8.4 L19.6 12 L16 15.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <!-- a cover put over something: a panel standing on the face of it -->
+  <symbol id="gl-cover" viewBox="0 0 24 24"><rect x="4.6" y="5.4" width="14.8" height="13.2" rx="1.8" fill="none" stroke="currentColor" stroke-width="2.1"/><path d="M15.4 5.4 L15.4 18.6" stroke="currentColor" stroke-width="2.1"/></symbol>
+  <!-- a name given: a tag with its eyelet -->
+  <symbol id="gl-label" viewBox="0 0 24 24"><path d="M11.4 4.6 L19.4 12.6 L12.6 19.4 L4.6 11.4 L4.6 4.6 Z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/><circle cx="8.4" cy="8.4" r="1.5" fill="currentColor"/></symbol>
+  <!-- taken twice: one sheet over another -->
+  <symbol id="gl-copy" viewBox="0 0 24 24"><rect x="8.4" y="8.4" width="11" height="11" rx="1.8" fill="none" stroke="currentColor" stroke-width="2.1"/><path d="M15.6 5.4 L6.4 5.4 A1 1 0 0 0 5.4 6.4 L5.4 15.6" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <!-- a value set by hand: a nib on a rule -->
+  <symbol id="gl-edit" viewBox="0 0 24 24"><path d="M4.6 19.4 L19.4 19.4" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><path d="M6.8 15.2 L15.2 6.8 L17.9 9.5 L9.5 17.9 L6 18.6 Z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/></symbol>
+</svg>

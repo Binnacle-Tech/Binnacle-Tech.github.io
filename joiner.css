@@ -67,10 +67,9 @@ body{
   display:flex; align-items:stretch; gap:2px; padding:0 12px; flex:0 0 auto;
   background:var(--ink); border-bottom:1px solid var(--hair);
 }
-/* The wordmark, set the way every other page on the fleet sets one: the name
-   in caps at 19px, the display face's heavy weight, tracked *in* by a hundredth
-   rather than out, and the full stop in amber. BEACON. SALVAGE. BINDER.
-   TENSIONER. SIGILGEN. — this is that rule, not a local invention. */
+/* The wordmark, set by the house rule rather than by eye: the name in caps at
+   19px, the display face's heavy weight, tracked *in* by a hundredth rather
+   than out, and the full stop in amber. */
 .menubar .brand{
   display:flex; align-items:center; margin-right:14px;
   font-family:var(--font-disp); font-weight:700; font-size:19px;
@@ -349,3 +348,16 @@ tbody tr:hover td{background:var(--panel-2)}
   padding:3px 5px}
 .field .lock:hover{border-color:var(--line-2); color:var(--text)}
 .field .lock[data-on="1"]{color:var(--amber); border-color:var(--line-2)}
+
+/* ---- the house glyphs ------------------------------------------------------
+   Sized in ems so a mark scales with the words beside it, and coloured by
+   currentColor so a theme or a vision profile reaches it without a redraw. */
+svg.gl{width:1em; height:1em; display:inline-block; vertical-align:-0.14em;
+  fill:none; color:inherit}
+svg.gl.twist-mark{width:.72em; height:.72em}
+svg.gl.front-mark{width:.86em; height:.86em; cursor:pointer; color:var(--muted-2)}
+svg.gl.front-mark:hover{color:var(--amber)}
+.tree li[data-hidden="1"] svg.gl.front-mark{color:var(--muted-2); opacity:.75}
+.field .lock svg.gl{width:.95em; height:.95em}
+svg.gl.step-mark{width:11px; height:11px}
+svg.gl.tick-mark{width:.8em; height:.8em}

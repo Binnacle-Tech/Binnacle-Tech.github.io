@@ -99,6 +99,7 @@ _session = Session(capabilities=("open", "save", "export-cut-list"))
 _session
 `);
 
+  await loadGlyphs();
   step('ready', 100);
   $('boot').hidden = true;
   $('app').hidden = false;
@@ -187,8 +188,10 @@ function draw(next) {
     if (status) {
       status.hidden = false;
       status.dataset.tone = 'bad';
-      status.textContent = '■ the page could not draw that frame: ' + error.message
-        + ' — try a hard reload (Ctrl+Shift+R)';
+      // TONE_CHARS deliberately: this runs when a frame has just failed to
+      // draw, which is the one moment not to ask the DOM for anything clever
+      status.textContent = TONE_CHARS.bad + ' the page could not draw that frame: '
+        + error.message + ' — try a hard reload (Ctrl+Shift+R)';
     }
   }
 }
@@ -288,16 +291,23 @@ function syncMenubar(menus) {
       row.className = 'row ' + (usable(item) ? 'item' : 'disabled');
       row.title = (!item.enabled && item.why) || item.note || '';
       const tick = row.querySelector('.tick');
-      if (tick) tick.textContent = item.checked ? '✓' : ' ';
+      if (tick) showTick(tick, item.checked);
       for (const child of item.items || []) {
         const sub = rows[i++];
         if (!sub) break;
         sub.className = 'row ' + (usable(child) ? 'item' : 'disabled');
         const mark = sub.querySelector('.tick');
-        if (mark) mark.textContent = child.checked ? '✓' : ' ';
+        if (mark) showTick(mark, child.checked);
       }
     }
   }
+}
+
+/* A tick is the house's own check, where the sheet has loaded. */
+function showTick(host, on) {
+  const mark = on ? glyph('done', 'tick-mark') : null;
+  if (mark) host.replaceChildren(mark);
+  else host.textContent = on ? TICK_CHAR : ' ';
 }
 
 function closeMenubar() {
@@ -344,7 +354,8 @@ function drawFields(fields) {
  * contract says colour is never the only channel, and a padlock is a picture
  * of the thing it does. */
 function showLock(button, locked) {
-  button.textContent = locked ? '\u{1F512}' : '\u{1F513}';
+  const mark = glyph(locked ? 'locked' : 'unlocked');
+  button.replaceChildren(mark || document.createTextNode(locked ? '\u{1F512}' : '\u{1F513}'));
   button.dataset.on = locked ? '1' : '0';
   button.title = locked ? 'Locked — drag will not move it'
                         : 'Unlocked — drag moves it';
@@ -438,7 +449,12 @@ function drawTree(rows) {
     // The fold arrow — and a blank of the same width where there is nothing
     // to fold, so a column of labels does not shift by a character as zones
     // gain and lose children.
-    const twist = el('span', 'twist', row.collapsible ? (row.collapsed ? '▶' : '▼') : '');
+    const twist = el('span', 'twist');
+    const arrow = row.collapsible
+      ? glyph(row.collapsed ? 'chevron-left' : 'chevron-down', 'twist-mark') : null;
+    if (arrow) twist.append(arrow);
+    else if (row.collapsible) twist.textContent =
+      row.collapsed ? TWIST_CHARS.shut : TWIST_CHARS.open;
     if (row.collapsible) {
       li.dataset.collapsed = row.collapsed ? '1' : '0';
       twist.title = row.collapsed ? 'Show what is inside' : 'Fold away';
@@ -446,6 +462,21 @@ function drawTree(rows) {
         event.stopPropagation();            // folding is not selecting
         send({ name: 'toggle_collapse', zone: row.zone });
       };
+    }
+    // A front says whether it is being shown, in the house's own eye — the
+    // word in the second column says it too, since a picture alone is a rule
+    // somebody has to learn.
+    if (row.kind === 'front') {
+      const eye = glyph(row.hidden ? 'hidden' : 'shown', 'front-mark');
+      if (eye) {
+        eye.addEventListener('click', (event) => {
+          event.stopPropagation();
+          send({ name: 'hide_front', zone: row.zone });
+        });
+        eye.setAttribute('title', row.hidden ? 'Hidden — click to show it'
+                                             : 'Shown — click to put it away');
+        twist.append(eye);
+      }
     }
     const name = el('span', 'name', row.label);
     if (row.kind === 'zone') name.title = 'Double-click to rename';
@@ -590,7 +621,17 @@ function drawRail(frame) {
  * shape stands for it belongs to the front end, the same way a tone becomes a
  * colour here and not there. Plain glyphs: every font the house ships has
  * them, at every size, in both themes. */
+/* One house glyph per kind of step. They were characters — ⌂ + − ↔ ▭ A ⧉ · —
+ * which is eight decisions taken in a font somebody else chose, and no other
+ * Binnacle project could share them. The characters stay as the fallback for
+ * a page whose sprite did not arrive. */
 const STEP_GLYPHS = {
+  open: 'opened', add: 'added', remove: 'removed', move: 'moved',
+  front: 'cover', name: 'label', copy: 'copy', edit: 'edit',
+};
+const TICK_CHAR = '✓';
+const TWIST_CHARS = { shut: '▶', open: '▼' };
+const STEP_CHARS = {
   open: '⌂', add: '+', remove: '−', move: '↔',
   front: '▭', name: 'A', copy: '⧉', edit: '·',
 };
@@ -605,7 +646,10 @@ function drawHistory(rows) {
   if (!host) return;
   host.innerHTML = '';
   for (const row of rows) {
-    const step = el('li', 'step', STEP_GLYPHS[row.kind] || STEP_GLYPHS.edit);
+    const step = el('li', 'step');
+    const mark = glyph(STEP_GLYPHS[row.kind] || STEP_GLYPHS.edit, 'step-mark');
+    if (mark) step.append(mark);
+    else step.textContent = STEP_CHARS[row.kind] || STEP_CHARS.edit;
     step.dataset.current = row.current ? '1' : '0';
     step.dataset.undone = row.undone ? '1' : '0';
     step.title = row.label;
@@ -735,7 +779,42 @@ function inspectorRow(field) {
   return row;
 }
 
-const GLYPH = { bad: '■', now: '▲', good: '●', held: '·' };
+/* The house glyphs. The sprite is fetched once and put in the document, and
+ * everything after that is a <use>; colour comes from currentColor, so a
+ * theme or a vision profile applies without anything being redrawn.
+ *
+ * The characters that were here — ■ ▲ ● · — were whatever was to hand in a
+ * font, which is not the same as a mark somebody drew. If the sprite does not
+ * arrive they come back, because a status line with no mark still says what
+ * happened in words. */
+const TONE_GLYPHS = { now: 'running', good: 'done', held: 'held', bad: 'failed' };
+const TONE_CHARS = { bad: '■', now: '▲', good: '●', held: '·' };
+
+async function loadGlyphs() {
+  try {
+    const svg = await (await fetch('binnacle-glyphs.svg')).text();
+    const holder = document.createElement('div');
+    holder.hidden = true;
+    holder.innerHTML = svg;
+    document.body.prepend(holder);
+  } catch (error) {
+    console.warn('the house glyphs did not load; falling back to characters');
+  }
+}
+
+/* One glyph, as an element. Empty where the house has no such glyph, so a
+ * caller can fall back to its own text. */
+function glyph(name, className) {
+  if (!name || !document.getElementById('gl-' + name)) return null;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'gl' + (className ? ' ' + className : ''));
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', '#gl-' + name);
+  svg.append(use);
+  return svg;
+}
 
 function drawStatus(status) {
   const host = $('status');
@@ -744,7 +823,8 @@ function drawStatus(status) {
   host.dataset.tone = status.tone;
   host.innerHTML = '';
   // Binnacle: never colour alone — the glyph carries the same meaning.
-  host.append(el('span', 'glyph', GLYPH[status.tone] || '·'),
+  const mark = glyph(TONE_GLYPHS[status.tone]);
+  host.append(mark || el('span', 'glyph', TONE_CHARS[status.tone] || '·'),
               document.createTextNode(status.text));
   if (status.fix) host.append(el('span', 'fix', '→ ' + status.fix));
 }
@@ -1022,7 +1102,9 @@ function build(host, items) {
 
     const row = el('div', 'row ' + (usable(item) ? 'item' : 'disabled'));
     row.dataset.label = item.label;      // so a check can name a row exactly
-    row.append(el('span', 'tick', item.checked ? '✓' : ' '));
+    const tick = el('span', 'tick');
+    showTick(tick, item.checked);
+    row.append(tick);
     row.append(el('span', '', item.label));
     // a control greyed with no reason leaves the user guessing
     if (item.why && !item.enabled) row.title = item.why;
