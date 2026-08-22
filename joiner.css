@@ -102,37 +102,9 @@ body{
   background:var(--panel); border:1px solid var(--hair); border-radius:0 9px 9px 9px;
   box-shadow:0 14px 36px rgba(0,0,0,.55);
 }
-.bar{
-  display:flex; align-items:center; gap:10px; padding:6px 14px;
-  background:var(--panel); border-bottom:1px solid var(--hair); flex:0 0 auto;
-}
 .brand{font-family:var(--font-disp); font-weight:600; font-size:15px; margin-right:8px}
 .brand .dot{color:var(--amber)}
 .bar-gap{flex:1}
-/* The unit is a control, not a label: clicking it moves to the next one.
-   It has to look pressable, or nobody will press it. */
-button.unit{
-  font:inherit; font-family:var(--font-mono); font-size:11px; color:var(--muted-2);
-  letter-spacing:.14em; text-transform:uppercase; cursor:pointer;
-  background:var(--panel-2); border:1px solid var(--hair); border-radius:7px;
-  padding:4px 9px; transition:color var(--dur) var(--ease), border-color var(--dur) var(--ease);
-}
-button.unit:hover{color:var(--text); border-color:var(--amber)}
-button.unit:focus-visible{outline:2px solid var(--amber); outline-offset:2px}
-
-button.cmd{
-  font:inherit; font-size:12.5px; color:var(--text); background:var(--panel-2);
-  border:1px solid var(--hair); border-radius:7px; padding:5px 11px; cursor:pointer;
-  transition:background var(--dur) var(--ease), border-color var(--dur) var(--ease);
-  max-width:22ch; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
-}
-button.cmd:hover:not(:disabled){border-color:var(--amber)}
-button.cmd:disabled{color:var(--muted-2); opacity:.55; cursor:default}
-button.cmd:focus-visible, .tree li:focus-visible, .parts li:focus-visible{
-  outline:2px solid var(--amber); outline-offset:2px}
-
-.toggle{display:flex; align-items:center; gap:6px; font-size:12.5px; color:var(--muted); cursor:pointer}
-.toggle input{accent-color:var(--amber)}
 
 /* ---- the bottom rail ------------------------------------------------------ */
 .rail{
@@ -231,6 +203,7 @@ input.typed:focus{outline:none}
 }
 /* a row that names a front nothing will cut says so, in the colour that means
    stop — and in words too, never colour alone */
+.tree li[data-hidden="1"] .name{color:var(--muted-2)}
 .tree li[data-tone="bad"] .front{color:var(--danger)}
 .tree li[data-tone="bad"]{border-left-color:var(--danger)}
 .parts .role{font-family:var(--font-mono); color:var(--muted-2)}
@@ -365,3 +338,14 @@ tbody tr:hover td{background:var(--panel-2)}
 .notice-facts dt{font-family:var(--font-mono); color:var(--muted-2); white-space:nowrap}
 .notice-facts dd{margin:0; color:var(--text)}
 .notice-card button{margin-top:8px}
+
+/* The padlock on a field that can be held against a drag. Quiet until it is
+   shut: a control that shouts while doing nothing teaches people to stop
+   reading it. */
+/* the row grows a third column only when there is a padlock to put in it */
+.field:has(.lock){grid-template-columns:74px 1fr auto}
+.field .lock{background:none; border:1px solid transparent; border-radius:6px;
+  color:var(--muted); cursor:pointer; font-size:13px; line-height:1;
+  padding:3px 5px}
+.field .lock:hover{border-color:var(--line-2); color:var(--text)}
+.field .lock[data-on="1"]{color:var(--amber); border-color:var(--line-2)}

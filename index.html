@@ -50,13 +50,11 @@
           title="The version of Joiner this page is running"></span>
   </nav>
 
-  <header class="bar">
-    <button id="undo" class="cmd" disabled>Undo</button>
-    <button id="redo" class="cmd" disabled>Redo</button>
-    <span class="bar-gap"></span>
-    <label class="toggle"><input type="checkbox" id="fronts" checked><span>Fronts</span></label>
-    <button class="unit mono" id="unit" title="Click to change the unit">mm</button>
-  </header>
+  <!-- No command bar. Undo, redo, the fronts toggle and the unit were all
+       here *and* in a menu, which is two places to keep the same commands
+       correct; the unit is a project setting and sits with the project's own
+       fields now. Ctrl-Z and Ctrl-Y still work, and the timeline under the
+       preview says what undo would take back. -->
 
   <div class="grid" id="grid">
 

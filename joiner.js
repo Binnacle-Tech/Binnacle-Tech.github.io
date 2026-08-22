@@ -208,15 +208,18 @@ function changed(what, value) {
 function drawFrame(next) {
   screen = next;
   window.__frame = next;   // for web/check.py to look at
-  $('unit').textContent = screen.unit;
   // from the frame, not from the page: the version tells you which *sources*
   // the tab is running, which is the thing a cached copy gets wrong
   const version = $('version');
   if (version) version.textContent = screen.version ? 'v' + screen.version : '';
   drawMenubar(screen.menus || [], screen.menus_shape || '');
-  $('fronts').checked = screen.show_fronts;
   drawFields(screen.fields);
-  drawTree(screen.tree);
+  // The tree too, and this one is not only about work: rebuilding it replaces
+  // the row under the pointer between mousedown and mouseup, so the browser
+  // never calls it a click. Leaving a field committed a value that had not
+  // changed, the tree was rebuilt anyway, and the first click on a row after
+  // typing did nothing at all.
+  if (changed('tree', screen.tree)) drawTree(screen.tree);
   // A camera move produces a whole frame, because a frame is the whole answer
   // — but it cannot have changed the item list or the cut list, and rebuilding
   // that DOM on every pointermove of an orbit is work nobody sees.
@@ -224,8 +227,6 @@ function drawFrame(next) {
   if (changed('cut', screen.cut_list)) drawCut(screen.cut_list);
   drawDetail(screen.detail);
   drawStatus(screen.status);
-  drawCommand($('undo'), screen.undo);
-  drawCommand($('redo'), screen.redo);
   if (changed('history', screen.history || [])) drawHistory(screen.history || []);
   drawNotice(screen.notice);
   drawRail(screen);
@@ -307,12 +308,6 @@ function closeMenubar() {
   }
 }
 
-function drawCommand(button, command) {
-  button.textContent = command.label;
-  button.disabled = !command.enabled;
-  button.onclick = () => send(command.action);
-}
-
 /* Fields are built ONCE and updated in place.
  *
  * Rebuilding them per frame threw the edit away: type into Width, click
@@ -325,7 +320,8 @@ function drawFields(fields) {
   const host = $('fields');
   // Rebuilt only when the *set* of fields changes — the tape fraction appears
   // and disappears with the unit — never merely because a value did.
-  const shape = fields.map((f) => f.name + ':' + f.kind).join(',');
+  const shape = fields.map((f) => f.name + ':' + f.kind
+                                + (f.locked === null || f.locked === undefined ? '' : ':lock')).join(',');
   if (host.dataset.shape !== shape) { buildFields(host, fields); host.dataset.shape = shape; }
 
   for (const field of fields) {
@@ -339,7 +335,19 @@ function drawFields(fields) {
     } else if (field.kind === 'choice') {
       node.value = field.value;
     }
+    const lock = host.querySelector(`[data-lock="${field.name}"]`);
+    if (lock) showLock(lock, field.locked);
   }
+}
+
+/* Shut and open, as two glyphs rather than one that changes colour: the accent
+ * contract says colour is never the only channel, and a padlock is a picture
+ * of the thing it does. */
+function showLock(button, locked) {
+  button.textContent = locked ? '\u{1F512}' : '\u{1F513}';
+  button.dataset.on = locked ? '1' : '0';
+  button.title = locked ? 'Locked — drag will not move it'
+                        : 'Unlocked — drag moves it';
 }
 
 function buildFields(host, fields) {
@@ -368,6 +376,17 @@ function buildFields(host, fields) {
       if (event.key === 'Enter') { event.preventDefault(); input.blur(); commit(); }
     });
     row.append(input);
+    // The padlock belongs to this value, so it sits on this row — not three
+    // rows below it saying the word "locked" for a third time.
+    if (field.locked !== null && field.locked !== undefined) {
+      const lock = el('button', 'lock');
+      lock.type = 'button';
+      lock.dataset.lock = field.name;
+      showLock(lock, field.locked);
+      lock.addEventListener('click', () =>
+        send({ ...field.lock, value: lock.dataset.on !== '1' }));
+      row.append(lock);
+    }
     host.append(row);
   }
 
@@ -413,6 +432,7 @@ function drawTree(rows) {
     li.style.paddingLeft = (12 + row.depth * 14) + 'px';
     li.dataset.selected = row.selected ? '1' : '0';
     li.dataset.also = row.also ? '1' : '0';
+    if (row.hidden) li.dataset.hidden = '1';
     li.dataset.tone = row.tone;
     li.tabIndex = 0;
     // The fold arrow — and a blank of the same width where there is nothing
@@ -1101,6 +1121,7 @@ function wireGutters() {
     };
 
     handle.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;      // a pane is resized by the left button
       event.preventDefault();
       handle.setPointerCapture(event.pointerId);
       handle.dataset.dragging = '1';
@@ -1127,14 +1148,6 @@ function wireGutters() {
 /* ---- events -------------------------------------------------------------- */
 
 function wire() {
-  $('fronts').onchange = (event) =>
-    send({ name: 'show_fronts', value: event.target.checked });
-
-  // The unit is a control: clicking it moves to the next one. The View menu
-  // still lists them all — this is the shortcut, not the only way.
-  $('unit').onclick = () => send({ name: 'cycle_unit' });
-
-
   wireGutters();
 
   const canvas = $('scene');
@@ -1148,6 +1161,10 @@ function wire() {
   // page says where the pointer is; the document decides where that lands,
   // what it snaps to, and that the whole drag is one step to undo.
   canvas.addEventListener('pointerdown', (event) => {
+    // Left button only. The middle and right buttons already mean pan and
+    // orbit here, and a right-press over a division was taking hold of it and
+    // turning the cabinet at the same time.
+    if (event.button !== 0) return;
     const box = boxAt(...local(canvas, event));
     if (!box) return;
     const moves = box.division !== null && box.division !== undefined;
@@ -1161,7 +1178,8 @@ function wire() {
       send({ name: 'select_part', value: box.id });
       send({ name: 'start_drag', zone: box.zone, index: box.division });
     } else {
-      send({ name: 'start_drag', value: { resize: box.resizes } });
+      send({ name: 'start_drag',
+             value: { resize: box.resizes, from: box.resize_from || '' } });
     }
   });
   canvas.addEventListener('pointermove', (event) => {
