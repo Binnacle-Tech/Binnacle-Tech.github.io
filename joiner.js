@@ -16,7 +16,8 @@ const $ = (id) => document.getElementById(id);
 let session = null;      // the Python Session, over the wire
 let screen = null;       // the frame being drawn
 let hits = [];           // [box, corners] in painting order, for picking
-let view = { scale: 1, offX: 0, offY: 0 };   // the last transform, for unprojecting
+let view = { scale: 1, offX: 0, offY: 0 };
+let turned = false;         // did the last right-button gesture turn the view   // the last transform, for unprojecting
 let dragging = null;     // the division being dragged in the preview
 let lastPointer = [0, 0];
 let navigating = null;   // {kind:'orbit'|'pan'} while the view is being moved
@@ -289,7 +290,7 @@ function syncMenubar(menus) {
       const row = rows[i++];
       if (!row) break;
       row.className = 'row ' + (usable(item) ? 'item' : 'disabled');
-      row.title = (!item.enabled && item.why) || item.note || '';
+      row.title = (!item.enabled && item.why) || '';
       const tick = row.querySelector('.tick');
       if (tick) showTick(tick, item.checked);
       for (const child of item.items || []) {
@@ -463,9 +464,12 @@ function drawTree(rows) {
         send({ name: 'toggle_collapse', zone: row.zone });
       };
     }
-    // A front says whether it is being shown, in the house's own eye — the
-    // word in the second column says it too, since a picture alone is a rule
-    // somebody has to learn.
+    const name = el('span', 'name', row.label);
+    if (row.kind === 'zone') name.title = 'Double-click to rename';
+    li.append(twist, name);
+    // The eye goes last, at the right edge of the row — where every tree view
+    // with one puts it. That column is a *state* you scan down, not part of
+    // the name you read across.
     if (row.kind === 'front') {
       const eye = glyph(row.hidden ? 'hidden' : 'shown', 'front-mark');
       if (eye) {
@@ -475,12 +479,9 @@ function drawTree(rows) {
         });
         eye.setAttribute('title', row.hidden ? 'Hidden — click to show it'
                                              : 'Shown — click to put it away');
-        twist.append(eye);
+        li.append(eye);
       }
     }
-    const name = el('span', 'name', row.label);
-    if (row.kind === 'zone') name.title = 'Double-click to rename';
-    li.append(twist, name);
     let det = null;
     if (row.kind === 'zone' && row.detail) li.append(el('span', 'front', row.detail));
     else if (row.detail) {
@@ -1109,10 +1110,7 @@ function build(host, items) {
     // a control greyed with no reason leaves the user guessing
     if (item.why && !item.enabled) row.title = item.why;
     // not a refusal: a warning that the command does more than the label says
-    else if (item.note) {
-      row.append(el('span', 'note', item.note));
-      row.title = item.label + ' — ' + item.note;
-    }
+
     if (item.kind === 'submenu') {
       // The submenu lives *inside* its row, so it can fly out on hover. Listed
       // inline it was honest and unusable: "add several" alone put twenty rows
@@ -1289,6 +1287,7 @@ function wire() {
     event.preventDefault();
     canvas.setPointerCapture(event.pointerId);
     navigating = { kind: event.button === 1 ? 'pan' : 'orbit', x: event.clientX, y: event.clientY };
+    turned = false;
   });
   canvas.addEventListener('contextmenu', (event) => {
     // the right button turns the view; the menu is on the tree and the parts
@@ -1297,6 +1296,7 @@ function wire() {
   window.addEventListener('pointermove', (event) => {
     if (!navigating) return;
     const dx = event.clientX - navigating.x, dy = event.clientY - navigating.y;
+    if (Math.abs(dx) + Math.abs(dy) > 2) turned = true;
     navigating.x = event.clientX; navigating.y = event.clientY;
     if (navigating.kind === 'orbit') {
       // Drag right, the cabinet turns to bring its right side toward you —
@@ -1330,6 +1330,9 @@ function wire() {
   });
   canvas.addEventListener('contextmenu', (event) => {
     event.preventDefault();
+    // A press that turned the cabinet is a drag, and a drag is not a request
+    // for a menu — but the menu is raised on the release either way.
+    if (turned) { turned = false; return; }
     const box = boxAt(...local(canvas, event));
     if (!box) return;
     send({ name: 'select_part', value: box.id });
