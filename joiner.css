@@ -379,3 +379,6 @@ svg.gl.tick-mark{width:.8em; height:.8em}
 }
 ::-webkit-scrollbar-thumb:hover{background:var(--muted-2); background-clip:padding-box}
 ::-webkit-scrollbar-button{display:none; width:0; height:0}
+
+/* a locked field: still readable, plainly not typeable */
+.field input[data-held="1"]{color:var(--muted); background:var(--well); border-color:var(--line)}

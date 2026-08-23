@@ -341,6 +341,10 @@ function drawFields(fields) {
     if (field.kind === 'length') {
       if (document.activeElement !== node) node.value = field.value;
       node.dataset.invalid = field.invalid ? '1' : '0';
+      // a locked value is not an editable one: a field that takes the typing
+      // and then refuses it is a control that lies about what it does
+      node.readOnly = !!field.locked;
+      node.dataset.held = field.locked ? '1' : '0';
     } else if (field.kind === 'toggle') {
       node.checked = field.value === 'True';
     } else if (field.kind === 'choice') {
@@ -470,12 +474,14 @@ function drawTree(rows) {
     // The eye goes last, at the right edge of the row — where every tree view
     // with one puts it. That column is a *state* you scan down, not part of
     // the name you read across.
-    if (row.kind === 'front') {
+    if (row.kind === 'front' || row.kind === 'face') {
       const eye = glyph(row.hidden ? 'hidden' : 'shown', 'front-mark');
       if (eye) {
         eye.addEventListener('click', (event) => {
           event.stopPropagation();
-          send({ name: 'hide_front', zone: row.zone });
+          // the face row asks for the face alone; the front row for the lot
+          send({ name: 'hide_front', zone: row.zone,
+                 value: row.kind === 'face' ? 'face' : null });
         });
         eye.setAttribute('title', row.hidden ? 'Hidden — click to show it'
                                              : 'Shown — click to put it away');
