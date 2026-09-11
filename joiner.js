@@ -96,7 +96,7 @@ async function boot() {
   // wants a folder, so it is not claimed here
   session = pyodide.runPython(`
 from joiner.view.wire import Session
-_session = Session(capabilities=("open", "save", "export-cut-list"))
+_session = Session(capabilities=("open", "save", "export-cut-list", "print"))
 _session
 `);
 
@@ -106,7 +106,14 @@ _session
   $('app').hidden = false;
   wire();
   fillCutHead(toJs(session.cut_list_columns()));
-  draw(toJs(session.screen()));
+  // What this browser changed in the settings window, before the first frame
+  // is drawn, so the page opens in the shop's own unit.
+  const kept = remembered('settings');
+  draw(toJs(kept ? session.take_overrides(JSON.stringify(kept))
+                 : session.screen()));
+  // Asked once the window is up, not while it is booting: a question in front
+  // of a page that has not drawn yet is a question about nothing.
+  offerDraft();
 }
 
 /* Pyodide hands back a proxy; a plain object is easier to draw from and does
@@ -119,18 +126,77 @@ function toJs(value) {
  * on purpose, since the desktop's answer is a dialog and ours is a download. */
 const FILE_ACTIONS = {
   save: () => {
-    download('cabinet.joiner', session.project_json(), 'application/json');
-    return 'Downloaded cabinet.joiner';
+    const name = documentName();
+    download(name, session.project_json(), 'application/json');
+    // A download is this page's Save, so the document is told: it has no other
+    // way to know, and the tab and the leaving-guard both read the answer.
+    forget('draft');
+    draw(toJs(session.saved(name)));
+    return '';
   },
+  save_as: () => FILE_ACTIONS.save(),
   export_cut_list: () => {
     download('cut-list.csv', session.cut_list_csv(), 'text/csv');
     return 'Downloaded cut-list.csv';
   },
-  open: () => { pickFile(); return ''; },
+  open: () => {
+    if (mayLoseIt('Opening another project')) pickFile();
+    return '';
+  },
+  print: () => { printCutList(); return ''; },
 };
+
+/* The cut list, on paper. What goes on the sheet is the view layer's — the same
+ * document the desktop sends to its printer — so a list carried to the bench is
+ * the same one whichever half of the program printed it. This page's half is
+ * the printer dialog and a picture of what the canvas is showing.
+ *
+ * A frame of its own rather than a new window: a popup is blocked as often as
+ * it is opened, and printing should not depend on somebody's settings. */
+function printCutList() {
+  let picture = '';
+  try {
+    picture = $('scene').toDataURL('image/png');
+  } catch (error) {
+    // A picture that will not render costs the picture, not the printing.
+  }
+  const html = session.cut_list_html(picture);
+  const frame = document.createElement('iframe');
+  frame.setAttribute('aria-hidden', 'true');
+  frame.style.cssText = 'position:fixed; right:0; bottom:0; width:0; height:0; border:0';
+  frame.onload = () => {
+    frame.contentWindow.focus();
+    frame.contentWindow.print();
+    // Left in place for a moment: removing the frame while the print dialog is
+    // still reading from it prints an empty sheet in some browsers.
+    setTimeout(() => frame.remove(), 60000);
+  };
+  document.body.append(frame);
+  frame.srcdoc = html;
+}
+
+/* What the file is called. The document keeps the name once it has one; before
+   that it is the same name the desktop offers. */
+function documentName() {
+  return (screen && screen.name) || 'cabinet.joiner';
+}
+
+/* Ask before work goes. A page cannot make a modal of its own that a person
+   trusts, so this is the browser's own question, in the browser's own words. */
+function mayLoseIt(what) {
+  if (!screen || !screen.dirty) return true;
+  return window.confirm(`${what} will lose changes that have not been saved.`);
+}
 
 function send(action) {
   const local = FILE_ACTIONS[action.name];
+  if (action.name === 'set_setting') {
+    // The file is the truth on the desktop; here the browser's own storage is
+    // the nearest thing to one, and it is written the moment it changes.
+    draw(toJs(session.dispatch(pyodideAction(action))));
+    keepSettings();
+    return;
+  }
   if (local) {
     const said = local();
     if (said) draw(toJs(session.say(said)));
@@ -216,6 +282,11 @@ function drawFrame(next) {
   // the tab is running, which is the thing a cached copy gets wrong
   const version = $('version');
   if (version) version.textContent = screen.version ? 'v' + screen.version : '';
+  // Which document, and whether it is saved — the dot is the convention every
+  // editor uses and the one thing a person checks before closing a tab.
+  document.title = (screen.dirty ? '• ' : '')
+    + (screen.name || 'Untitled cabinet') + ' — Joiner';
+  keepDraft();
   drawMenubar(screen.menus || [], screen.menus_shape || '');
   drawFields(screen.fields);
   // The tree too, and this one is not only about work: rebuilding it replaces
@@ -232,6 +303,9 @@ function drawFrame(next) {
   drawDetail(screen.detail);
   drawStatus(screen.status);
   if (changed('history', screen.history || [])) drawHistory(screen.history || []);
+  drawFinder(screen.finder);
+  drawSettings(screen.settings || []);
+  drawFilters(screen.filters || []);
   drawNotice(screen.notice);
   drawRail(screen);
   resizeScene();
@@ -331,7 +405,8 @@ function drawFields(fields) {
   const host = $('fields');
   // Rebuilt only when the *set* of fields changes — the tape fraction appears
   // and disappears with the unit — never merely because a value did.
-  const shape = fields.map((f) => f.name + ':' + f.kind
+  const shape = fields.map((f) => f.name + ':' + f.kind + ':' + (f.source || '')
+                                + (f.kind === 'group' ? ':' + f.value : '')
                                 + (f.locked === null || f.locked === undefined ? '' : ':lock')).join(',');
   if (host.dataset.shape !== shape) { buildFields(host, fields); host.dataset.shape = shape; }
 
@@ -377,9 +452,69 @@ function buildFields(host, fields) {
     send({ name: 'resize', value });
   };
 
-  for (const field of lengths) {
+  // One pass, in the order the frame gave them: a heading belongs above the
+  // fields it heads, and drawing all the lengths and then all the choices put
+  // every heading at the bottom.
+  for (const field of fields) {
+    if (field.kind === 'group') { host.append(groupRow(field)); continue; }
+
+    if (field.kind === 'toggle') {
+      const row = el('div', 'field toggle-row');
+      const label = el('label');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.dataset.name = field.name;
+      box.checked = field.value === 'True';
+      box.addEventListener('change', () =>
+        send({ name: field.action.name, value: box.checked }));
+      label.append(box, document.createTextNode(field.label));
+      row.append(label);
+      host.append(row);
+      continue;
+    }
+
+    if (field.kind === 'choice') {
+      const row = el('div', 'field');
+      row.append(fieldLabel(field));
+      const select = document.createElement('select');
+      select.dataset.name = field.name;
+      for (const choice of field.choices) {
+        const option = document.createElement('option');
+        option.value = option.textContent = choice;
+        option.selected = choice === field.value;
+        select.append(option);
+      }
+      select.addEventListener('change', () =>
+        send({ name: field.action.name, value: select.value }));
+      row.append(select);
+      host.append(row);
+      continue;
+    }
+
+    if (field.kind === 'text') {
+      // A named number: the text somebody wrote, kept as text, because it has
+      // its own unit and may be a sum.
+      const row = el('div', 'field');
+      row.append(fieldLabel(field));
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.value = field.value;
+      input.dataset.name = field.name;
+      const post = () => send(Object.assign({}, field.action,
+                                            { value: typed(field, input.value) }));
+      input.addEventListener('change', post);
+      input.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') { event.preventDefault(); input.blur(); }
+      });
+      row.append(input);
+      host.append(row);
+      continue;
+    }
+
+    if (field.kind !== 'length') continue;
+
     const row = el('div', 'field');
-    row.append(el('label', '', field.label));
+    row.append(fieldLabel(field));
     const input = document.createElement('input');
     input.type = 'text';
     input.value = field.value;
@@ -404,38 +539,6 @@ function buildFields(host, fields) {
       row.append(lock);
     }
     host.append(row);
-  }
-
-  for (const field of fields) {
-    if (field.kind === 'toggle') {
-      const row = el('div', 'field toggle-row');
-      const label = el('label');
-      const box = document.createElement('input');
-      box.type = 'checkbox';
-      box.dataset.name = field.name;
-      box.checked = field.value === 'True';
-      box.addEventListener('change', () =>
-        send({ name: field.action.name, value: box.checked }));
-      label.append(box, document.createTextNode(field.label));
-      row.append(label);
-      host.append(row);
-    }
-    if (field.kind === 'choice') {
-      const row = el('div', 'field');
-      row.append(el('label', '', field.label));
-      const select = document.createElement('select');
-      select.dataset.name = field.name;
-      for (const choice of field.choices) {
-        const option = document.createElement('option');
-        option.value = option.textContent = choice;
-        option.selected = choice === field.value;
-        select.append(option);
-      }
-      select.addEventListener('change', () =>
-        send({ name: field.action.name, value: select.value }));
-      row.append(select);
-      host.append(row);
-    }
   }
 }
 
@@ -574,6 +677,149 @@ function editHere(li, span, action) {
  * About and the licence used to be written to the status line — the bottom of
  * the properties panel, where state goes and where people stop looking. What
  * it says comes from the view layer; only the shape of the window is ours. */
+/* What each list is narrowed to. The matching is the document's — the same one
+ * the palette uses — so this only says what was typed and draws how much is not
+ * being shown. */
+function drawFilters(filters) {
+  for (const narrowed of filters) {
+    const entry = document.querySelector(`.filter[data-filter="${narrowed.what}"]`);
+    const said = $('hidden-' + narrowed.what);
+    if (entry && document.activeElement !== entry) entry.value = narrowed.query || '';
+    if (said) {
+      // Said out loud: a list that quietly stops showing rows is a list
+      // somebody counts and then mistrusts.
+      said.textContent = narrowed.hidden ? narrowed.hidden + ' hidden' : '';
+      said.hidden = !narrowed.hidden;
+    }
+  }
+}
+
+function wireFilters() {
+  for (const entry of document.querySelectorAll('.filter')) {
+    entry.addEventListener('input', () =>
+      send({ name: 'filter_list',
+             value: { what: entry.dataset.filter, text: entry.value } }));
+  }
+}
+
+/* The settings: a window over the config file, with the file still the truth.
+ * The rows are the view layer's and are the same kind of row the properties
+ * panel holds, so they are drawn with the same builder — this page decides
+ * nothing about what a setting is. */
+function drawSettings(rows) {
+  const host = $('settings');
+  if (!host) return;
+  if (!rows.length) { host.hidden = true; host.innerHTML = ''; return; }
+
+  const shape = rows.map((f) => f.name + ':' + f.kind + ':' + (f.source || '')
+                              + (f.kind === 'group' ? ':' + f.value : '')).join(',');
+  if (host.dataset.shape !== shape) {
+    host.innerHTML = '';
+    const card = el('div', 'palette-card settings-card');
+    card.append(el('p', 'notice-lead',
+                   'Everything a shop can change, over the file that holds it. '
+                   + 'Clear a value to hand it back.'));
+    const list = el('div', 'settings-list');
+    for (const field of rows) {
+      if (field.kind === 'group') {
+        list.append(groupRow(field));
+        if (field.value) list.append(el('p', 'settings-note', field.value));
+        continue;
+      }
+      const row = inspectorRow(field);
+      if (field.note) row.title = field.note;
+      list.append(row);
+    }
+    const close = el('button', 'cmd', 'Close');
+    close.onclick = () => send({ name: 'close_settings' });
+    card.append(list, close);
+    host.append(card);
+    host.dataset.shape = shape;
+    host.onclick = (event) => {
+      if (event.target === host) send({ name: 'close_settings' });
+    };
+  }
+  for (const field of rows) {
+    if (field.kind === 'group') continue;
+    const node = host.querySelector(`[data-name="${field.name}"]`);
+    if (!node || node === document.activeElement) continue;
+    if (field.kind === 'toggle') node.checked = field.value === 'True';
+    else node.value = field.value;
+  }
+  host.hidden = false;
+}
+
+/* The palette: one line to type in, and what it found. What matches, and in
+ * what order, is the document's — so this window and the desktop's cannot find
+ * different things. Which row is highlighted is this page's, because that is
+ * not a decision about the cabinet. */
+function drawFinder(finder) {
+  const host = $('palette');
+  if (!host) return;
+  if (!finder) { host.hidden = true; host.innerHTML = ''; return; }
+
+  let entry = host.querySelector('input');
+  if (!entry) {
+    host.innerHTML = '';
+    const card = el('div', 'palette-card');
+    entry = document.createElement('input');
+    entry.type = 'text';
+    entry.placeholder = 'Find a command or a part';
+    entry.addEventListener('input', () =>
+      send({ name: 'find', value: entry.value }));
+    entry.addEventListener('keydown', (event) => {
+      const rows = host.querySelectorAll('.found[data-can="1"]');
+      if (event.key === 'Escape') { send({ name: 'close_palette' }); return; }
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const at = Number(host.dataset.at || 0)
+          + (event.key === 'ArrowDown' ? 1 : -1);
+        host.dataset.at = Math.max(0, Math.min(rows.length - 1, at));
+        markFound(host);
+        return;
+      }
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        const row = rows[Number(host.dataset.at || 0)];
+        if (row) row.click();
+      }
+    });
+    card.append(entry, el('div', 'found-list'));
+    host.append(card);
+    host.onclick = (event) => {
+      if (event.target === host) send({ name: 'close_palette' });
+    };
+  }
+  if (document.activeElement !== entry) entry.value = finder.query || '';
+
+  const list = host.querySelector('.found-list');
+  list.innerHTML = '';
+  host.dataset.at = host.dataset.at && finder.query ? host.dataset.at : 0;
+  for (const row of finder.rows || []) {
+    const item = el('div', 'found' + (row.enabled ? '' : ' disabled'));
+    item.dataset.can = row.enabled ? '1' : '0';
+    item.append(el('span', 'found-label', row.label));
+    if (row.hint) item.append(el('span', 'found-hint', row.hint));
+    if ((row.keys || []).length) item.append(el('span', 'chord', row.keys[0]));
+    if (!row.enabled) item.title = row.why || '';
+    else item.onclick = () => { send({ name: 'close_palette' }); send(row.action); };
+    list.append(item);
+  }
+  // Said out loud rather than truncated quietly: a list that stops without
+  // saying so reads as the whole answer.
+  if (finder.more) list.append(el('div', 'found more',
+                                  `…and ${finder.more} more — keep typing`));
+  markFound(host);
+  host.hidden = false;
+  if (document.activeElement !== entry) entry.focus();
+}
+
+function markFound(host) {
+  const rows = host.querySelectorAll('.found[data-can="1"]');
+  const at = Math.max(0, Math.min(rows.length - 1, Number(host.dataset.at || 0)));
+  rows.forEach((row, i) => row.dataset.on = i === at ? '1' : '0');
+}
+
 function drawNotice(notice) {
   const host = $('notice');
   if (!host) return;
@@ -616,6 +862,7 @@ function drawRail(frame) {
     : sel.zone ? frame.detail.title
     : frame.parts.length + ' parts';
   $('rail-selection').textContent = said;
+  $('rail-job').textContent = frame.job || '';
   $('rail-view').textContent = (cam.name || 'Turned')
     + (cam.zoom && cam.zoom !== 1 ? ' · ' + Math.round(cam.zoom * 100) + '%' : '');
   $('rail-unit').textContent = frame.unit;
@@ -729,13 +976,15 @@ function drawInspector(fields) {
     host.id = 'inspector';
     ($('detail') || document.body).after(host);
   }
-  const shape = fields.map((f) => f.name + ':' + f.kind).join(',');
+  const shape = fields.map((f) => f.name + ':' + f.kind + ':' + (f.source || '')
+                                + (f.kind === 'group' ? ':' + f.value : '')).join(',');
   if (host.dataset.shape !== shape) {
     host.innerHTML = '';
     for (const field of fields) host.append(inspectorRow(field));
     host.dataset.shape = shape;
   }
   for (const field of fields) {
+    if (field.kind === 'group') continue;      // a heading holds no value
     const node = host.querySelector(`[data-name="${field.name}"]`);
     if (!node || node === document.activeElement) continue;
     if (field.kind === 'toggle') node.checked = field.value === 'True';
@@ -744,8 +993,9 @@ function drawInspector(fields) {
 }
 
 function inspectorRow(field) {
+  if (field.kind === 'group') return groupRow(field);
   const row = el('div', 'field' + (field.kind === 'toggle' ? ' toggle-row' : ''));
-  const post = (value) => send(Object.assign({}, field.action, { value }));
+  const post = (value) => send(Object.assign({}, field.action, { value: typed(field, value) }));
 
   if (field.kind === 'toggle') {
     const label = el('label');
@@ -759,7 +1009,7 @@ function inspectorRow(field) {
     return row;
   }
 
-  row.append(el('label', '', field.label));
+  row.append(fieldLabel(field));
   if (field.kind === 'choice') {
     const select = document.createElement('select');
     select.dataset.name = field.name;
@@ -1113,6 +1363,9 @@ function build(host, items) {
     showTick(tick, item.checked);
     row.append(tick);
     row.append(el('span', '', item.label));
+    // What presses it, at the end of its own row: a shortcut nobody can find
+    // is a shortcut nobody uses, and this is where a person looks for one.
+    if (item.keys && item.keys.length) row.append(el('span', 'chord', item.keys[0]));
     // a control greyed with no reason leaves the user guessing
     if (item.why && !item.enabled) row.title = item.why;
     // not a refusal: a warning that the command does more than the label says
@@ -1172,6 +1425,154 @@ function run(action, ask) {
 
 function closeMenu() { $('menu').hidden = true; }
 
+/* What a field sends when somebody types in it. Usually the text is the value;
+ * a field whose action already carries a dict carries context with it — which
+ * named number this row is — so the text joins it rather than replacing it. */
+function typed(field, value) {
+  const held = field.action && field.action.value;
+  if (held && typeof held === 'object' && !Array.isArray(held)) {
+    return Object.assign({}, held, { text: value });
+  }
+  return value;
+}
+
+/* Every field carried a word beside its label saying where its number came
+ * from — worked out, set here. It is gone, and the rule that replaced it is
+ * shorter: if you can edit it, it is yours. A value the program arrived at is
+ * not on loan; typing over one is how this program is used, and captioning
+ * that a thousand times over is the interface talking about itself.
+ *
+ * What still has to be visible is the way back, and the value says it without
+ * help: a field that can follow something else offers "As the cabinet" as a
+ * choice, so a mount reading that is following, one reading "Overlay" was
+ * stated here, and picking the first again is the way back — in the same
+ * control that left. Say it in a word only where the value cannot say it
+ * itself, which here is the settings window and nowhere else. */
+
+function fieldLabel(field) {
+  const label = el('label', '', field.label);
+  if (field.nudge) {
+    label.classList.add('scrub');
+    label.title = (label.title ? label.title + '  ·  ' : '')
+      + 'Drag to nudge, a step at a time';
+    wireScrub(label, field);
+  }
+  return label;
+}
+
+/* A heading that shuts, with the same chevron the tree folds with — folding is
+ * folding wherever it happens. A shut group sends none of its fields, so there
+ * is nothing here to hide: the page draws what it was given. */
+function groupRow(field) {
+  const row = el('div', 'field group');
+  const button = el('button', 'fold');
+  button.type = 'button';
+  const mark = glyph(field.value === 'open' ? 'chevron-down' : 'chevron-left');
+  if (mark) button.append(mark);
+  button.append(el('span', '', field.label.toUpperCase()));
+  button.addEventListener('click', () => send(field.action));
+  row.append(button);
+  return row;
+}
+
+/* Dragging a label nudges the value beside it: a dimension is usually nearly
+ * right, and a person wants a sixteenth more rather than to retype a number
+ * they cannot quite remember. The step is the shop's own, so a scrub cannot
+ * land where the panel would round it. */
+const SCRUB_REACH = 6;                 // pixels per step
+
+function wireScrub(label, field) {
+  label.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    label.setPointerCapture(event.pointerId);
+    const from = event.clientX;
+    let sent = 0;
+    const move = (moved) => {
+      const steps = Math.trunc((moved.clientX - from) / SCRUB_REACH);
+      if (steps === sent) return;
+      const action = field.action || {};
+      send({ name: 'nudge', zone: action.zone ?? null, index: action.index ?? null,
+             value: { field: field.name, by: steps - sent } });
+      sent = steps;
+    };
+    const stop = () => {
+      label.removeEventListener('pointermove', move);
+      label.removeEventListener('pointerup', stop);
+      label.removeEventListener('pointercancel', stop);
+    };
+    label.addEventListener('pointermove', move);
+    label.addEventListener('pointerup', stop);
+    label.addEventListener('pointercancel', stop);
+  });
+}
+
+/* ---- what this browser remembers -------------------------------------------
+ * A page has one drawer to keep things in, and it is this browser's alone: it
+ * never leaves the machine, and it is not a save. Two things go in it — where
+ * the panes were left, and a copy of work that has not been downloaded — and
+ * every read is guarded, because a browser with storage turned off must give a
+ * page that works rather than a page that does not start.
+ */
+const KEPT = 'joiner.v1';
+
+function remember(key, value) {
+  try {
+    const all = JSON.parse(localStorage.getItem(KEPT) || '{}');
+    all[key] = value;
+    localStorage.setItem(KEPT, JSON.stringify(all));
+  } catch (error) { /* a page that cannot remember still works */ }
+}
+
+function remembered(key) {
+  try {
+    return JSON.parse(localStorage.getItem(KEPT) || '{}')[key];
+  } catch (error) { return undefined; }
+}
+
+function forget(key) {
+  try {
+    const all = JSON.parse(localStorage.getItem(KEPT) || '{}');
+    delete all[key];
+    localStorage.setItem(KEPT, JSON.stringify(all));
+  } catch (error) { /* nothing to do about it */ }
+}
+
+/* A copy of unsaved work, kept while there is any. Not a save — the page still
+ * downloads when you ask it to — and taken back the moment you do. */
+let draftDue = null;
+
+/* What the settings window changed, kept in this browser and handed to the
+ * document at boot. The shipped defaults are the house's and are never
+ * written; this is the page's equivalent of a shop's own file. */
+function keepSettings() {
+  if (!screen) return;
+  const mine = toJs(session.overrides());
+  remember('settings', mine);
+}
+
+function keepDraft() {
+  if (!screen || !screen.dirty) { forget('draft'); return; }
+  clearTimeout(draftDue);
+  // Written a moment after the last edit rather than on every one: a drag
+  // produces a frame per pointer move, and serialising the project each time
+  // is work nobody asked for.
+  draftDue = setTimeout(() => {
+    remember('draft', { name: screen.name || '', project: session.project_json() });
+  }, 400);
+}
+
+function offerDraft() {
+  const draft = remembered('draft');
+  if (!draft || !draft.project) return;
+  if (!window.confirm('This browser has cabinet work that was never downloaded.'
+                      + '\n\nOpen it back up?')) { forget('draft'); return; }
+  draw(toJs(session.open_json(draft.project)));
+  // Deliberately unsaved: it has never been downloaded, which is the one thing
+  // it is being recovered from.
+  draw(toJs(session.unsaved(draft.name || '')));
+}
+
 /* ---- resizable panes ------------------------------------------------------
  * Each handle drives one CSS variable on the grid, so the layout stays a
  * layout: the rule says where the panes are, the drag only says how big. A
@@ -1203,6 +1604,7 @@ function wireGutters() {
       const ceiling = Math.max(spec.min, span - KEEP);
       const size = Math.min(Math.max(reach, spec.min), ceiling);
       grid.style.setProperty('--' + handle.dataset.drag, Math.round(size) + 'px');
+      remember('panes', paneSizes());
       resizeScene();                   // the canvas is sized in pixels, not by CSS
     };
 
@@ -1226,15 +1628,38 @@ function wireGutters() {
     // layout someone has dragged into a corner.
     handle.addEventListener('dblclick', () => {
       grid.style.removeProperty('--' + handle.dataset.drag);
+      remember('panes', paneSizes());
       resizeScene();
     });
   }
+  restorePanes();
+}
+
+/* Where the panes are now, and where they were left. A layout somebody dragged
+ * into shape is theirs; opening the same way every morning is not a feature. */
+function paneSizes() {
+  const grid = $('grid'), out = {};
+  for (const name of Object.keys(GUTTERS)) {
+    const size = grid.style.getPropertyValue('--' + name);
+    if (size) out[name] = size;
+  }
+  return out;
+}
+
+function restorePanes() {
+  const sizes = remembered('panes') || {};
+  const grid = $('grid');
+  for (const [name, size] of Object.entries(sizes)) {
+    if (name in GUTTERS) grid.style.setProperty('--' + name, size);
+  }
+  resizeScene();
 }
 
 /* ---- events -------------------------------------------------------------- */
 
 function wire() {
   wireGutters();
+  wireFilters();
 
   const canvas = $('scene');
   canvas.addEventListener('click', (event) => {
@@ -1285,7 +1710,7 @@ function wire() {
   // bindings every 3D tool uses, so a hand that has used one knows this one.
   canvas.addEventListener('wheel', (event) => {
     event.preventDefault();
-    send({ name: 'zoom_view', value: Math.pow(1.12, -event.deltaY / 100) });
+    send({ name: 'zoom_view', value: { notches: -event.deltaY / 100 } });
   }, { passive: false });
   canvas.addEventListener('dblclick', () => send({ name: 'fit_view' }));
   canvas.addEventListener('pointerdown', (event) => {
@@ -1305,10 +1730,10 @@ function wire() {
     if (Math.abs(dx) + Math.abs(dy) > 2) turned = true;
     navigating.x = event.clientX; navigating.y = event.clientY;
     if (navigating.kind === 'orbit') {
-      // Drag right, the cabinet turns to bring its right side toward you —
-      // the model follows the hand rather than the camera swinging the other
-      // way around it. Horizontal was the wrong way round; vertical was not.
-      send({ name: 'orbit', value: { yaw: -dx * 0.5, pitch: dy * 0.5 } });
+      // Pixels. How far that turns the cabinet, and which way, is the
+      // camera's to say — both were written here *and* in the desktop view,
+      // and the sign had to be flipped in two files to make one change.
+      send({ name: 'orbit', value: { dx, dy } });
     } else {
       const box = canvas.getBoundingClientRect();
       send({ name: 'pan_view', value: { x: dx / box.width, y: -dy / box.height } });
@@ -1347,6 +1772,14 @@ function wire() {
 
   window.__pick = boxAt;      // for web/check.py to aim with
   window.addEventListener('resize', resizeScene);
+  // Leaving with work in the page. The browser will not take our words for it
+  // — every one shows its own sentence — but it will ask, which is the part
+  // that matters.
+  window.addEventListener('beforeunload', (event) => {
+    if (!screen || !screen.dirty) return;
+    event.preventDefault();
+    event.returnValue = '';
+  });
   window.addEventListener('click', (event) => {
     if (!$('menu').contains(event.target)) closeMenu();
     if (!event.target.closest('#menubar')) closeMenubar();
@@ -1362,33 +1795,38 @@ function wire() {
       return;
     }
     if (event.key === 'Escape' && dragging) { endDrag(false); return; }
-    // the number row picks a view, F fits — but not while a field has focus
-    if (!typingSomewhere() && !dragging) {
-      const views = (screen && screen.views) || [];
-      if (/^[1-9]$/.test(event.key) && views[Number(event.key) - 1]) {
-        send({ name: 'set_view', value: views[Number(event.key) - 1] });
-        return;
-      }
-      if (event.key.toLowerCase() === 'f') { send({ name: 'fit_view' }); return; }
-    }
     if (event.key === 'Escape') { closeMenu(); closeMenubar(); }
-    // Delete removes whatever the selection names — unless a field has the
-    // focus, where Delete means delete a character.
-    const typing = typingSomewhere();
-    if (!typing && (event.key === 'Delete' || event.key === 'Backspace')) {
-      event.preventDefault();
-      send({ name: 'delete_selection' });
-    }
-    const meta = event.ctrlKey || event.metaKey;
-    if (meta && event.key.toLowerCase() === 'z') {
-      event.preventDefault();
-      send({ name: event.shiftKey ? 'redo' : 'undo' });
-    }
-    if (meta && event.key.toLowerCase() === 'y') {
-      event.preventDefault();
-      send({ name: 'redo' });
-    }
+    // Everything else the keyboard does is a command, and the frame says which
+    // key is which. This page used to keep its own list — the number row, F,
+    // Delete, undo and redo — and so did the desktop preview, and the menus
+    // that offer those commands mentioned no keys at all.
+    if (typingSomewhere() || dragging) return;
+    const bound = keyFor(event);
+    if (bound) { event.preventDefault(); send(bound); }
   });
+}
+
+/* How this key press is written down, in the registry's spelling: modifiers in
+ * a fixed order, then the key. One spelling for the table and for the event. */
+function chordOf(event) {
+  const parts = [];
+  if (event.ctrlKey || event.metaKey) parts.push('Ctrl');
+  if (event.altKey) parts.push('Alt');
+  if (event.shiftKey) parts.push('Shift');
+  let key = event.key;
+  if (key === 'Del') key = 'Delete';
+  if (key.length === 1) key = key.toUpperCase();
+  parts.push(key);
+  return parts.join('+');
+}
+
+/* What this key sends, out of the table the frame carried. */
+function keyFor(event) {
+  const chord = chordOf(event);
+  for (const [bound, action] of (screen && screen.keys) || []) {
+    if (bound === chord) return action;
+  }
+  return null;
 }
 
 /* An exact position, typed where the drag was. Ends in the same action the

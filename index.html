@@ -73,7 +73,11 @@
            aria-orientation="horizontal" title="Drag to resize"></div>
 
       <section class="pane pane-parts">
-        <div class="pane-head"><span class="idx">03</span> ITEMS</div>
+        <div class="pane-head"><span class="idx">03</span> ITEMS
+          <input id="filter-parts" class="filter" type="text" placeholder="Filter"
+                 data-filter="parts" aria-label="Filter the items">
+          <span id="hidden-parts" class="hidden-count" hidden></span>
+        </div>
         <ul id="parts" class="parts"></ul>
       </section>
     </div>
@@ -98,7 +102,11 @@
            aria-orientation="horizontal" title="Drag to resize"></div>
 
       <section class="pane pane-cut">
-        <div class="pane-head"><span class="idx">14</span> CUT LIST</div>
+        <div class="pane-head"><span class="idx">14</span> CUT LIST
+          <input id="filter-cut" class="filter" type="text" placeholder="Filter"
+                 data-filter="cut" aria-label="Filter the cut list">
+          <span id="hidden-cut" class="hidden-count" hidden></span>
+        </div>
         <div class="table-wrap">
           <table id="cut">
             <!-- filled from the cut list's own column tuple at boot, so the
@@ -132,6 +140,7 @@
   <footer class="rail">
     <span id="rail-selection" class="rail-cell"></span>
     <span class="bar-gap"></span>
+    <span id="rail-job" class="rail-cell"></span>
     <span id="rail-view" class="rail-cell mono"></span>
     <span id="rail-unit" class="rail-cell mono"></span>
   </footer>
@@ -139,6 +148,8 @@
 
 <div id="menu" class="menu" hidden></div>
 <!-- a window for the things that are documents, not state -->
+<div id="palette" class="palette" hidden></div>
+<div id="settings" class="palette" hidden></div>
 <div id="notice" class="notice" hidden></div>
 
 <script src="joiner.js"></script>
