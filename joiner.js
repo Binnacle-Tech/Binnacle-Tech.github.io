@@ -288,6 +288,7 @@ function drawFrame(next) {
     + (screen.name || 'Untitled cabinet') + ' — Joiner';
   keepDraft();
   drawMenubar(screen.menus || [], screen.menus_shape || '');
+  drawBar(screen.bar || [], screen.menus_shape || '');
   drawFields(screen.fields);
   // The tree too, and this one is not only about work: rebuilding it replaces
   // the row under the pointer between mousedown and mouseup, so the browser
@@ -350,6 +351,78 @@ function drawMenubar(menus, shape) {
     host.append(top);
   }
   host.dataset.shape = shape;
+}
+
+/* What a command is called ON THE BAR. The menu says the whole thing, because
+ * a menu is read; the bar is scanned, so it takes a word and the title carries
+ * the rest. Here rather than in the registry, because it is a fact about a
+ * narrow button and not about the command. */
+const BAR_WORDS = {
+  'New cabinet': 'New', 'Open project…': 'Open', 'Save project': 'Save',
+  'Print the cut list…': 'Print', 'Copy the structure': 'Copy',
+  'Delete the selection': 'Delete', 'Find a command or a part…': 'Find',
+  'Settings…': 'Settings', 'Fit in the window': 'Fit',
+  'Keys and what they do': 'Keys',
+};
+
+function barWord(label) {
+  return BAR_WORDS[label] || label.split(' ')[0].replace(/…$/, '');
+}
+
+/* The command bar: the marked rows of the menus, grouped as they are grouped
+ * there. Not a second list — the view layer assembles it out of the same
+ * items, so the two cannot disagree about what a command is called, whether it
+ * can run, or whether it is currently on. That was the whole objection when
+ * the first bar came out; it is answered by assembly rather than discipline.
+ *
+ * Groups come out in menu order, so the left end never moves. */
+function drawBar(groups, shape) {
+  const host = $('bar');
+  if (!host) return;
+  if (host.dataset.shape === shape) { syncBar(groups); return; }
+  host.innerHTML = '';
+  for (const group of groups) {
+    if (host.childElementCount) host.append(el('span', 'bar-sep'));
+    for (const item of group.items) {
+      const on = usable(item);
+      const button = el('button', 'bar-item' + (on ? '' : ' disabled'));
+      button.type = 'button';
+      button.dataset.label = item.label;
+      button.dataset.group = group.label;
+      /* A refusal keeps its place and says why, the way the menus do. */
+      button.title = (!item.enabled && item.why) || item.label;
+      button.disabled = !on;
+      if (item.checked !== null && item.checked !== undefined) {
+        button.dataset.on = item.checked ? '1' : '0';
+      }
+      const mark = item.glyph ? glyph(item.glyph, 'bar-mark') : null;
+      if (mark) button.append(mark);
+      button.append(el('span', 'bar-word', barWord(item.label)));
+      if (on) button.addEventListener('click', () => send(item.action));
+      host.append(button);
+    }
+  }
+  host.dataset.shape = shape;
+}
+
+/* Same marks, possibly different state — the bar carries both. */
+function syncBar(groups) {
+  const host = $('bar');
+  if (!host) return;
+  for (const group of groups) {
+    for (const item of group.items) {
+      const button = [...host.querySelectorAll('.bar-item')].find(
+        (b) => b.dataset.group === group.label && b.dataset.label === item.label);
+      if (!button) continue;
+      const on = usable(item);
+      button.disabled = !on;
+      button.classList.toggle('disabled', !on);
+      button.title = (!item.enabled && item.why) || item.label;
+      if (item.checked !== null && item.checked !== undefined) {
+        button.dataset.on = item.checked ? '1' : '0';
+      }
+    }
+  }
 }
 
 function syncMenubar(menus) {
@@ -1362,6 +1435,11 @@ function build(host, items) {
     const tick = el('span', 'tick');
     showTick(tick, item.checked);
     row.append(tick);
+    /* The same mark the bar carries. A bar of marks is learnable only if a
+     * person meets the mark beside the name somewhere, and the menu is where
+     * they are already looking. */
+    const mark = item.glyph ? glyph(item.glyph, 'row-mark') : null;
+    if (mark) row.append(mark);
     row.append(el('span', '', item.label));
     // What presses it, at the end of its own row: a shortcut nobody can find
     // is a shortcut nobody uses, and this is where a person looks for one.

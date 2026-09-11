@@ -450,3 +450,40 @@ svg.gl.tick-mark{width:.8em; height:.8em}
 .pane-head .hidden-count{
   margin-left:8px; color:var(--muted-2); font-size:10.5px; letter-spacing:.04em;
 }
+
+/* ── The command bar ────────────────────────────────────────────────────────
+   Assembled in the view layer out of the menus' own marked rows, so nothing
+   here decides what is on it. Every mark carries its word: a row of pictures
+   nobody can name is a row nobody finds twice. */
+.bar{
+  display:flex; align-items:stretch; gap:1px; padding:2px 10px;
+  background:var(--well); border-bottom:1px solid var(--hair);
+  overflow-x:auto; scrollbar-width:none;
+}
+.bar::-webkit-scrollbar{display:none}
+.bar-sep{width:1px; margin:4px 7px; background:var(--hair); flex:none}
+/* The mark sits BESIDE its word, not over it. Stacked, every button stood
+   twice the height of the menu bar it hangs under — a lot of window spent on a
+   strip that is only glanced at. The word stays; it just stops taking a line of
+   its own. */
+.bar-item{
+  display:flex; align-items:center; gap:5px;
+  padding:2px 7px 2px 5px; flex:none;
+  background:transparent; border:1px solid transparent; border-radius:5px;
+  color:var(--muted); font:inherit; font-size:11px; line-height:1.5;
+  cursor:pointer;
+}
+.bar-item:hover:not(.disabled){color:var(--text); border-color:var(--line-2)}
+.bar-item:focus-visible{outline:2px solid var(--amber); outline-offset:1px}
+/* A refusal keeps its place and its reason, the way the menus do. */
+.bar-item.disabled{color:var(--muted-2); opacity:.55; cursor:default}
+/* The bar carries state as well as commands: a command that is currently ON
+   is drawn pressed, because after ten minutes away the question is *where am
+   I* rather than *what may I do*. */
+.bar-item[data-on="1"]{
+  color:var(--text); border-color:var(--amber); background:var(--panel-2);
+}
+.bar-mark{width:13px; height:13px; flex:none}
+.bar-word{letter-spacing:.01em}
+/* The same mark, on the menu row that names it. */
+.row-mark{width:13px; height:13px; margin-right:6px; opacity:.8}

@@ -50,11 +50,12 @@
           title="The version of Joiner this page is running"></span>
   </nav>
 
-  <!-- No command bar. Undo, redo, the fronts toggle and the unit were all
-       here *and* in a menu, which is two places to keep the same commands
-       correct; the unit is a project setting and sits with the project's own
-       fields now. Ctrl-Z and Ctrl-Y still work, and the timeline under the
-       preview says what undo would take back. -->
+  <!-- The command bar. It went out in v1.43.2 because a second hand-built list
+       of the same commands is a second place to keep correct; it is back
+       because this one is *assembled from the menus* rather than typed beside
+       them — every row that carries a house mark, grouped as the menus group
+       it. Empty here: the view layer fills it, and decides all of it. -->
+  <div id="bar" class="bar" role="toolbar" aria-label="Commands"></div>
 
   <div class="grid" id="grid">
 
