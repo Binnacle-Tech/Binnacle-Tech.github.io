@@ -55,7 +55,13 @@
        because this one is *assembled from the menus* rather than typed beside
        them — every row that carries a house mark, grouped as the menus group
        it. Empty here: the view layer fills it, and decides all of it. -->
-  <div id="bar" class="bar" role="toolbar" aria-label="Commands"></div>
+  <div class="bar-row">
+    <!-- Which kind of work this window is doing (UI spec §10). It sits at the
+         left of the bar because everything to the right of it applies *within*
+         the mode; the Mode menu is where it is changed. -->
+    <span id="mode" class="mode-now" title=""></span>
+    <div id="bar" class="bar" role="toolbar" aria-label="Commands"></div>
+  </div>
 
   <div class="grid" id="grid">
 
@@ -65,7 +71,7 @@
          work needs the room rather than where the other column does. -->
 
     <div class="stack">
-      <section class="pane pane-tree">
+      <section class="pane pane-tree" data-pane="tree">
         <div class="pane-head"><span class="idx">01</span> STRUCTURE</div>
         <ul id="tree" class="tree"></ul>
       </section>
@@ -73,7 +79,7 @@
       <div class="gutter gutter-h" data-drag="row-left" role="separator"
            aria-orientation="horizontal" title="Drag to resize"></div>
 
-      <section class="pane pane-parts">
+      <section class="pane pane-parts" data-pane="parts">
         <div class="pane-head"><span class="idx">03</span> ITEMS
           <input id="filter-parts" class="filter" type="text" placeholder="Filter"
                  data-filter="parts" aria-label="Filter the items">
@@ -87,7 +93,7 @@
          aria-orientation="vertical" title="Drag to resize"></div>
 
     <div class="stack stack-mid">
-      <section class="pane pane-view">
+      <section class="pane pane-view" data-pane="view">
         <div class="pane-head"><span class="idx">10</span> PREVIEW</div>
         <canvas id="scene"></canvas>
         <!-- The timeline belongs to the view it describes, along the bottom of
@@ -102,7 +108,7 @@
       <div class="gutter gutter-h" data-drag="row-mid" role="separator"
            aria-orientation="horizontal" title="Drag to resize"></div>
 
-      <section class="pane pane-cut">
+      <section class="pane pane-cut" data-pane="cut">
         <div class="pane-head"><span class="idx">14</span> CUT LIST
           <input id="filter-cut" class="filter" type="text" placeholder="Filter"
                  data-filter="cut" aria-label="Filter the cut list">
@@ -122,12 +128,19 @@
     <div class="gutter gutter-v gutter-right" data-drag="col-right" role="separator"
          aria-orientation="vertical" title="Drag to resize"></div>
 
-    <section class="pane pane-props">
+    <section class="pane pane-props" data-pane="props">
       <div class="pane-head"><span class="idx">00</span> PROPERTIES</div>
       <div class="props-top">
+        <!-- The head (UI spec §21): what the panel is about, at the TOP of it.
+             It used to be at the foot, under a caption, saying "—" when
+             nothing was selected — a heading in the place a summary goes. The
+             name is a chooser of the things at the same level, so a part four
+             openings down is reachable by naming it. -->
+        <div id="head" class="head"></div>
         <div id="fields" class="fields"></div>
-        <div class="pane-sub">SELECTED</div>
-        <div id="detail" class="detail mono">—</div>
+        <!-- No SELECTED caption and no title: the head above says what is
+             selected, in the one place a person looks first. -->
+        <div id="detail" class="detail mono"></div>
         <div id="inspector" class="fields"></div>
         <div id="status" class="status"></div>
       </div>
@@ -140,6 +153,11 @@
        people drag this edge of the window off the screen. -->
   <footer class="rail">
     <span id="rail-selection" class="rail-cell"></span>
+    <!-- What the pointer is over (UI spec §19): one line for the row or mark
+         under it. Not on the row, which says its name and nothing else, and
+         not in a tooltip over the work. Here a person can read it or ignore
+         it, and either costs nothing. -->
+    <span id="rail-about" class="rail-cell rail-about"></span>
     <span class="bar-gap"></span>
     <span id="rail-job" class="rail-cell"></span>
     <span id="rail-view" class="rail-cell mono"></span>

@@ -287,6 +287,8 @@ function drawFrame(next) {
   document.title = (screen.dirty ? '• ' : '')
     + (screen.name || 'Untitled cabinet') + ' — Joiner';
   keepDraft();
+  drawMode(screen.mode);
+  drawHead(screen.head);
   drawMenubar(screen.menus || [], screen.menus_shape || '');
   drawBar(screen.bar || [], screen.menus_shape || '');
   drawFields(screen.fields);
@@ -369,6 +371,64 @@ function barWord(label) {
   return BAR_WORDS[label] || label.split(' ')[0].replace(/…$/, '');
 }
 
+/* The panel's head: what it is about, at the top of it.
+ *
+ * Three facts and a way out. The kind says what sort of thing is in hand, the
+ * name says which one, the note says what made it — and the name is a
+ * *chooser* of the things at the same level, so a part four openings down is
+ * reachable by naming it rather than by hunting the tree for it.
+ *
+ * The chooser is drawn with the context-menu code, because it is a menu: the
+ * rows arrive as menu rows from the view layer, one of them ticked. */
+function drawHead(head) {
+  const host = $('head');
+  if (!host) return;
+  host.innerHTML = '';
+  if (!head || (!head.kind && !head.name)) { host.hidden = true; return; }
+  host.hidden = false;
+  host.append(el('div', 'head-kind', head.kind));
+
+  const siblings = head.siblings || [];
+  if (head.name) {
+    if (siblings.length) {
+      const pick = el('button', 'head-name pick');
+      pick.type = 'button';
+      pick.append(el('span', '', head.name));
+      const mark = glyph('chevron-down', 'head-mark');
+      if (mark) pick.append(mark);
+      pick.title = 'The others at this level';
+      pick.addEventListener('click', (event) => {
+        event.stopPropagation();
+        const box = pick.getBoundingClientRect();
+        openMenu({ clientX: box.left, clientY: box.bottom + 2 }, siblings);
+      });
+      host.append(pick);
+    } else {
+      host.append(el('div', 'head-name', head.name));
+    }
+  }
+  if (head.note) host.append(el('div', 'head-note', head.note));
+}
+
+/* Which kind of work this window is doing, and the panes that kind wants.
+ *
+ * Both come off the frame. The page does not know what a cabinet mode is or
+ * which panes a job needs — it is told a name and a list of panes, and it
+ * draws the ones it was given. That is what lets a mode rearrange the window
+ * without this file learning anything about jobs. */
+function drawMode(mode) {
+  if (!mode) return;
+  const chip = $('mode');
+  if (chip) {
+    chip.textContent = mode.title || '';
+    chip.title = mode.about || '';
+  }
+  const wanted = new Set(mode.panes || []);
+  for (const pane of document.querySelectorAll('[data-pane]')) {
+    pane.hidden = wanted.size > 0 && !wanted.has(pane.dataset.pane);
+  }
+}
+
 /* The command bar: the marked rows of the menus, grouped as they are grouped
  * there. Not a second list — the view layer assembles it out of the same
  * items, so the two cannot disagree about what a command is called, whether it
@@ -398,6 +458,10 @@ function drawBar(groups, shape) {
       const mark = item.glyph ? glyph(item.glyph, 'bar-mark') : null;
       if (mark) button.append(mark);
       button.append(el('span', 'bar-word', barWord(item.label)));
+      // What it does goes on the rail while the pointer is over it. The
+      // tooltip still carries the refusal, because a refusal has to survive a
+      // person who never looks at the rail.
+      wireRail(button, item);
       if (on) button.addEventListener('click', () => send(item.action));
       host.append(button);
     }
@@ -782,7 +846,16 @@ function wireFilters() {
 function drawSettings(rows) {
   const host = $('settings');
   if (!host) return;
-  if (!rows.length) { host.hidden = true; host.innerHTML = ''; return; }
+  // The shape goes with the card. Without that, shutting the window emptied
+  // the card but left the shape it was built from on the host — so opening it
+  // again with nothing changed matched, skipped the rebuild, and showed an
+  // empty settings window. Found by a check that shut it and opened it again.
+  if (!rows.length) {
+    host.hidden = true;
+    host.innerHTML = '';
+    delete host.dataset.shape;
+    return;
+  }
 
   const shape = rows.map((f) => f.name + ':' + f.kind + ':' + (f.source || '')
                               + (f.kind === 'group' ? ':' + f.value : '')).join(',');
@@ -796,7 +869,10 @@ function drawSettings(rows) {
     for (const field of rows) {
       if (field.kind === 'group') {
         list.append(groupRow(field));
-        if (field.value) list.append(el('p', 'settings-note', field.value));
+        // The argument is in the note. The value says shut or open, which is
+        // what the chevron is drawn from, and printing it here would have put
+        // the word "open" under every heading.
+        if (field.note) list.append(el('p', 'settings-note', field.note));
         continue;
       }
       const row = inspectorRow(field);
@@ -1025,12 +1101,12 @@ function drawCut(rows) {
 function drawDetail(detail) {
   const host = $('detail');
   host.innerHTML = '';
-  if (!detail.rows.length) host.textContent = '—';
-  else {
-    host.append(el('b', '', detail.title), document.createTextNode('\n'));
-    for (const [key, value] of detail.rows) {
-      host.append(document.createTextNode(key.padEnd(11, ' ') + value + '\n'));
-    }
+  // Without its title: the head above says what this is, and a panel that
+  // names the selection twice is a panel reporting on itself. The title is
+  // still on the frame, because the rail reads it.
+  host.hidden = !detail.rows.length;
+  for (const [key, value] of detail.rows) {
+    host.append(document.createTextNode(key.padEnd(11, ' ') + value + '\n'));
   }
   drawInspector(detail.fields || []);
 }
@@ -1049,15 +1125,18 @@ function drawInspector(fields) {
     host.id = 'inspector';
     ($('detail') || document.body).after(host);
   }
-  const shape = fields.map((f) => f.name + ':' + f.kind + ':' + (f.source || '')
-                                + (f.kind === 'group' ? ':' + f.value : '')).join(',');
+  const shape = fields.map(fieldShape).join(',');
   if (host.dataset.shape !== shape) {
     host.innerHTML = '';
     for (const field of fields) host.append(inspectorRow(field));
     host.dataset.shape = shape;
   }
   for (const field of fields) {
-    if (field.kind === 'group') continue;      // a heading holds no value
+    // A heading holds no value; a nest and a fact hold one but no control to
+    // put it in, and asking the DOM for a box that was never made is how a
+    // frame stops drawing halfway down.
+    if (field.kind === 'group' || field.kind === 'nest'
+        || field.kind === 'fact') continue;
     const node = host.querySelector(`[data-name="${field.name}"]`);
     if (!node || node === document.activeElement) continue;
     if (field.kind === 'toggle') node.checked = field.value === 'True';
@@ -1065,9 +1144,21 @@ function drawInspector(fields) {
   }
 }
 
+/* What makes two panels the same panel. It carries the fold state of anything
+ * that folds and the depth of every row, because opening a nest changes what
+ * rows exist and a shape blind to it would leave the old ones on screen. */
+function fieldShape(f) {
+  return f.name + ':' + f.kind + ':' + (f.source || '') + ':' + (f.depth || 0)
+       + (f.kind === 'group' ? ':' + f.value : '')
+       + (f.kind === 'nest' ? ':' + (f.open ? '1' : '0') : '');
+}
+
 function inspectorRow(field) {
   if (field.kind === 'group') return groupRow(field);
-  const row = el('div', 'field' + (field.kind === 'toggle' ? ' toggle-row' : ''));
+  if (field.kind === 'nest') return nestRow(field);
+  const row = el('div', 'field' + (field.kind === 'toggle' ? ' toggle-row' : '')
+                      + (field.depth ? ' nested' : ''));
+  if (field.depth) row.style.setProperty('--depth', field.depth);
   const post = (value) => send(Object.assign({}, field.action, { value: typed(field, value) }));
 
   if (field.kind === 'toggle') {
@@ -1083,6 +1174,17 @@ function inspectorRow(field) {
   }
 
   row.append(fieldLabel(field));
+  // A fact is not a control. The panel's rule is "if you can edit it, it is
+  // yours" — so a value the program has given nobody any way to state is not
+  // yours, and a box you can type into that will not accept anything is the
+  // page lying about what the program does.
+  if (field.kind === 'fact') {
+    const said = el('div', 'said mono', field.value);
+    said.dataset.name = field.name;
+    if (field.note) said.title = field.note;
+    row.append(said);
+    return row;
+  }
   if (field.kind === 'choice') {
     const select = document.createElement('select');
     select.dataset.name = field.name;
@@ -1106,6 +1208,26 @@ function inspectorRow(field) {
     if (event.key === 'Enter') { event.preventDefault(); input.blur(); }
   });
   row.append(input);
+  return row;
+}
+
+/* A value that has parts: its own row, with the word it used to flatten to
+ * still beside it, and a chevron that opens it where it stands. A shut nest
+ * sends none of its rows, so there is nothing here to hide — the page draws
+ * what it was given, the way it does for a folded group. */
+function nestRow(field) {
+  const row = el('div', 'field nest' + (field.depth ? ' nested' : ''));
+  if (field.depth) row.style.setProperty('--depth', field.depth);
+  const button = el('button', 'fold');
+  button.type = 'button';
+  const mark = glyph(field.open ? 'chevron-down' : 'chevron-left');
+  if (mark) button.append(mark);
+  button.append(el('span', '', field.label));
+  button.addEventListener('click', () => send(field.action));
+  const said = el('div', 'said mono', field.value);
+  said.dataset.name = field.name;
+  if (field.note) said.title = field.note;
+  row.append(button, said);
   return row;
 }
 
@@ -1432,6 +1554,10 @@ function build(host, items) {
 
     const row = el('div', 'row ' + (usable(item) ? 'item' : 'disabled'));
     row.dataset.label = item.label;      // so a check can name a row exactly
+    // What this does goes on the RAIL, not on the row: a command's name is the
+    // whole of what the row says, and a tooltip over the work covers the thing
+    // being worked on. The rail is where a person can read it or ignore it.
+    wireRail(row, item);
     const tick = el('span', 'tick');
     showTick(tick, item.checked);
     row.append(tick);
@@ -1501,7 +1627,32 @@ function run(action, ask) {
   send(Object.assign({}, action, { value: value }));
 }
 
-function closeMenu() { $('menu').hidden = true; }
+function closeMenu() { $('menu').hidden = true; sayOnRail(''); }
+
+/* The rail says what the pointer is over (UI spec §19).
+ *
+ * One line, at the foot of the window, for the row or the mark under the
+ * pointer. Not on the row, which says its name and nothing else, and not in a
+ * tooltip over the work. It is the difference between a menu you learn and a
+ * menu you guess at — and it costs nothing to ignore, which is why it can
+ * afford to be there at all. */
+let railHeld = '';
+
+function sayOnRail(text) {
+  const cell = $('rail-about');
+  if (!cell) return;
+  railHeld = text || '';
+  cell.textContent = railHeld;
+}
+
+function wireRail(node, item) {
+  const said = item.about || (!item.enabled && item.why) || '';
+  if (!said) return;
+  node.addEventListener('pointerenter', () => sayOnRail(said));
+  node.addEventListener('pointerleave', () => {
+    if (railHeld === said) sayOnRail('');
+  });
+}
 
 /* What a field sends when somebody types in it. Usually the text is the value;
  * a field whose action already carries a dict carries context with it — which
@@ -1843,7 +1994,10 @@ function wire() {
     // for a menu — but the menu is raised on the release either way.
     if (turned) { turned = false; return; }
     const box = boxAt(...local(canvas, event));
-    if (!box) return;
+    // Missing is the commonest thing a pointer does. A click that missed used
+    // to raise nothing at all, which teaches a person that the right button is
+    // unreliable rather than that they missed.
+    if (!box) { openMenu(event, session.menu('nothing')); return; }
     send({ name: 'select_part', value: box.id });
     openMenu(event, session.menu('part', null, null, box.id));
   });

@@ -112,6 +112,14 @@ body{
   font-size:11.5px; color:var(--muted-2);
 }
 .rail-cell{white-space:nowrap}
+/* What the pointer is over. It takes what room is going and gives it back the
+   moment the pointer leaves, so the rail does not jump about as a hand crosses
+   a menu. Quiet, because it is there to be ignored as often as it is read. */
+.rail-about{
+  min-width:0; overflow:hidden; text-overflow:ellipsis; color:var(--muted);
+  border-left:1px solid var(--hair); padding-left:14px;
+}
+.rail-about:empty{border-left:0; padding-left:0}
 #rail-selection{overflow:hidden; text-overflow:ellipsis}
 
 /* ---- panes --------------------------------------------------------------- */
@@ -150,6 +158,41 @@ body{
   flex:0 0 auto;
 }
 .pane-head .idx{color:var(--amber); margin-right:7px}
+/* The panel's head (UI spec §21). At the top, where a heading belongs: ours
+   was at the foot under a caption, saying "—" when nothing was selected, which
+   is a heading in the place a summary goes. The kind is a caption, the name is
+   the biggest thing in the pane because it is the answer to "what am I looking
+   at", and the note is the way back in words. */
+.head{
+  padding:12px 12px 10px; border-bottom:1px solid var(--hair);
+}
+.head[hidden]{display:none}
+.head-kind{
+  font-family:var(--font-mono); font-size:10px; letter-spacing:.2em;
+  text-transform:uppercase; color:var(--amber);
+}
+.head-name{
+  font-family:var(--font-disp); font-size:16px; font-weight:600;
+  color:var(--text); margin-top:3px; line-height:1.25;
+}
+/* A name with somewhere to go is a control; one without is text. The chevron
+   is the difference, and it is the same one the tree folds with. */
+button.head-name{
+  display:flex; align-items:center; gap:6px; width:100%;
+  background:none; border:0; padding:0; cursor:pointer; text-align:left;
+}
+button.head-name:hover{color:var(--amber)}
+/* A click leaves the focus ring behind, which reads as a text box around the
+   name. Kept for the keyboard, where it is the only thing saying where you
+   are, and dropped for the mouse, which does not need telling. */
+button.head-name:focus:not(:focus-visible){outline:none}
+button.head-name:focus-visible{outline:1px solid var(--amber); outline-offset:2px}
+.head-mark{width:12px; height:12px; flex:none; color:var(--muted)}
+button.head-name:hover .head-mark{color:var(--amber)}
+.head-note{
+  font-size:11.5px; color:var(--muted); margin-top:3px; line-height:1.4;
+}
+
 .pane-sub{
   font-family:var(--font-mono); font-size:10px; letter-spacing:.2em; text-transform:uppercase;
   color:var(--muted-2); padding:12px 12px 4px;
@@ -218,7 +261,12 @@ input.typed:focus{outline:none}
 .pane-props{display:flex; flex-direction:column; min-height:0; overflow:hidden}
 .props-top{flex:1 1 auto; min-height:0; overflow:auto}
 .fields{padding:12px 12px 4px; display:grid; gap:9px}
-.field{display:grid; grid-template-columns:74px 1fr; align-items:center; gap:10px}
+/* One vertical split, in the same place every time (UI spec §21). Labels left
+   of it, values right of it, and it does not move when the selection changes —
+   that one line is doing most of the work of making the panel scannable. 82px
+   rather than 74: a nested row spends part of the column on its indent, and at
+   74 the deeper labels wrapped. */
+.field{display:grid; grid-template-columns:82px 1fr; align-items:center; gap:10px}
 .field label{color:var(--muted); font-size:12.5px}
 .field input[type=text],.field select{
   font-family:var(--font-mono); font-size:12.5px; color:var(--text);
@@ -228,6 +276,29 @@ input.typed:focus{outline:none}
 .field input[data-invalid="1"]{border-color:var(--danger)}
 .field input:focus,.field select:focus{outline:none; border-color:var(--amber)}
 .field.toggle-row{grid-template-columns:1fr}
+/* A value that has parts. The row keeps its value — the word it used to
+   flatten to — and the chevron opens it where it stands. A nest is a row with
+   a value; a group is a band without one, which is the whole difference. */
+.field.nest > .fold{
+  display:flex; align-items:center; gap:6px; padding:0;
+  background:none; border:0; cursor:pointer; color:var(--muted);
+  font-family:var(--font-ui); font-size:12.5px; text-align:left;
+}
+.field.nest > .fold:hover{color:var(--text)}
+.field.nest > .fold svg{width:11px; height:11px; flex:none}
+.field.nest > .fold:focus:not(:focus-visible){outline:none}
+/* A fact is a value with no control, drawn as what it is: text beside its
+   label, in the figure face, with no box promising an edit nobody can make. */
+.field .said{
+  font-size:12.5px; color:var(--text); padding:5px 0; min-width:0;
+  overflow-wrap:anywhere;
+}
+/* How far in a row sits. One step per level, off the label column, so the
+   nesting reads without the value column moving — the split between label and
+   value stays in the same place, which is most of what makes a panel
+   scannable. */
+.field.nested{grid-template-columns:calc(82px - var(--step)) 1fr}
+.field.nested{--step:calc(var(--depth, 1) * 11px); padding-left:var(--step)}
 .field.toggle-row label{display:flex; gap:7px; align-items:center; cursor:pointer}
 
 /* ---- the timeline -------------------------------------------------------- */
@@ -342,7 +413,7 @@ tbody tr:hover td{background:var(--panel-2)}
    shut: a control that shouts while doing nothing teaches people to stop
    reading it. */
 /* the row grows a third column only when there is a padlock to put in it */
-.field:has(.lock){grid-template-columns:74px 1fr auto}
+.field:has(.lock){grid-template-columns:82px 1fr auto}
 .field .lock{background:none; border:1px solid transparent; border-radius:6px;
   color:var(--muted); cursor:pointer; font-size:13px; line-height:1;
   padding:3px 5px}
@@ -431,12 +502,39 @@ svg.gl.tick-mark{width:.8em; height:.8em}
 .found.disabled{color:var(--muted-2); opacity:.6}
 .found.more{color:var(--muted-2); font-style:italic}
 
-/* The settings window: the palette's card, taller, holding rows. */
-.settings-card{width:min(620px, 94vw)}
-.settings-list{max-height:64vh; overflow-y:auto; margin:6px 0 10px}
+/* The settings window: the palette's card, taller, holding rows.
+
+   It is a *document* more than a panel — a person reads it once, decides, and
+   leaves — so it is set for reading rather than for density. The properties
+   panel's 74px label column is right for `Width` beside a viewport and wrong
+   for `Carcass thickness` in a card twice as wide: at 74px every name in the
+   sheet wrapped onto two lines and the column of controls went ragged. */
+.settings-card{width:min(680px, 94vw); padding:14px}
+.settings-list{max-height:66vh; overflow-y:auto; margin:8px 0 12px; padding-right:4px}
+.settings-list .field{grid-template-columns:150px 1fr; gap:12px; padding:3px 0}
+.settings-list .field label{color:var(--text); font-size:13px; line-height:1.35}
+.settings-list .field input[type=text],
+.settings-list .field select{font-size:13px; padding:6px 10px}
 .settings-note{
-  margin:0 0 6px; color:var(--muted-2); font-size:11.5px; line-height:1.45;
+  margin:0 0 8px; color:var(--muted-2); font-size:12px; line-height:1.55;
 }
+/* A section heading, in the accent that means *this is the structure*, with a
+   hairline above it so the eye finds the joins without reading the words. */
+.settings-list .field.group{
+  padding:16px 0 4px; margin-top:6px; border-top:1px solid var(--hair);
+}
+.settings-list .field.group:first-child{border-top:0; margin-top:0; padding-top:2px}
+.settings-list .field.group .fold{
+  color:var(--amber); font-size:11px; letter-spacing:.14em;
+}
+.settings-list .field.group .fold:hover{color:var(--text)}
+/* `.palette-card input{width:100%}` was written for the one line the palette
+   holds and then reached every control in this card: a checkbox stretched to
+   the width of the list, pushing its own label off the edge. A tick is the
+   size a tick is. */
+.palette-card input[type=checkbox],
+.field input[type=checkbox]{width:auto; flex:none; padding:0; margin:0}
+.field input[type=checkbox]{accent-color:var(--amber)}
 
 /* A line to narrow a list by, in the pane's own head. Quiet: it is a way of
    looking at the list rather than part of it. */
@@ -455,9 +553,23 @@ svg.gl.tick-mark{width:.8em; height:.8em}
    Assembled in the view layer out of the menus' own marked rows, so nothing
    here decides what is on it. Every mark carries its word: a row of pictures
    nobody can name is a row nobody finds twice. */
+/* The bar row: what kind of work this is, then what can be done within it.
+   The mode does not scroll away with the marks, because it is the one thing on
+   the row that is not a command. */
+.bar-row{
+  display:flex; align-items:stretch; min-width:0;
+  background:var(--well); border-bottom:1px solid var(--hair);
+}
+.mode-now{
+  display:flex; align-items:center; flex:none; padding:0 12px;
+  border-right:1px solid var(--hair);
+  font-family:var(--font-ui); font-size:10.5px; font-weight:600;
+  letter-spacing:.16em; text-transform:uppercase; color:var(--amber);
+  cursor:default;
+}
 .bar{
   display:flex; align-items:stretch; gap:1px; padding:2px 10px;
-  background:var(--well); border-bottom:1px solid var(--hair);
+  min-width:0; flex:1 1 auto;
   overflow-x:auto; scrollbar-width:none;
 }
 .bar::-webkit-scrollbar{display:none}
