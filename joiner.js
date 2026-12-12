@@ -1034,6 +1034,7 @@ const STEP_GLYPHS = {
 };
 const TICK_CHAR = '✓';
 const TWIST_CHARS = { shut: '▶', open: '▼' };
+const FORWARD_CHAR = '→';
 const STEP_CHARS = {
   open: '⌂', add: '+', remove: '−', move: '↔',
   front: '▭', name: 'A', copy: '⧉', edit: '·',
@@ -1278,7 +1279,16 @@ function drawStatus(status) {
   const mark = glyph(TONE_GLYPHS[status.tone]);
   host.append(mark || el('span', 'glyph', TONE_CHARS[status.tone] || '·'),
               document.createTextNode(status.text));
-  if (status.fix) host.append(el('span', 'fix', '→ ' + status.fix));
+  // The arrow into the remedy is the house's own, for the same reason the tone
+  // mark is: a character picked out of whatever font arrived is a shape no
+  // other Binnacle project can share.
+  if (status.fix) {
+    const fix = el('span', 'fix');
+    const lead = glyph('forward', 'fix-mark');
+    fix.append(lead || el('span', 'glyph', FORWARD_CHAR),
+               document.createTextNode(status.fix));
+    host.append(fix);
+  }
 }
 
 function el(tag, className, text) {

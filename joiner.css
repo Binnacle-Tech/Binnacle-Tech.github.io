@@ -435,6 +435,7 @@ svg.gl.front-mark:hover{color:var(--amber)}
 .field .lock svg.gl{width:.95em; height:.95em}
 svg.gl.step-mark{width:11px; height:11px}
 svg.gl.tick-mark{width:.8em; height:.8em}
+svg.gl.fix-mark{width:.85em; height:.85em; margin-right:5px}
 
 /* ---- scrollbars ------------------------------------------------------------
    The page was leaving these to the browser, which draws the platform's own —
